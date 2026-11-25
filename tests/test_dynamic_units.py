@@ -56,6 +56,7 @@ def test_result_serialization_and_summary(tmp_path) -> None:  # type: ignore[no-
     assert payload["summary"] == {
         "framing_verdict": "blocked",
         "framing_blocked_by": ["xfo"],
+        "session_status": "not_attempted",
         "clickjacking_triggered": False,
         "run_ok": True,
     }

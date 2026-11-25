@@ -17,7 +17,14 @@ def create_app(
 ) -> Flask:
     """Create the auditor service: shared shell + analyzer API + probe harness."""
 
-    app = create_service_app("auditor", settings=settings)
+    resolved = settings  # keep None so create_service_app applies its default
+    app = create_service_app("auditor", settings=resolved)
+    # Every route reads this single snapshot instead of calling load_settings()
+    # again, so custom ports / HTTPS origins given to the factory are honored
+    # everywhere (round-1 plan §2).
+    from websec_lab.config import load_settings
+
+    app.config["LAB_SETTINGS"] = resolved or load_settings()
     if test_config:
         app.config.update(test_config)
     app.register_blueprint(analyzer_blueprint)

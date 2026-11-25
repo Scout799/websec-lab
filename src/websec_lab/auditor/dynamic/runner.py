@@ -10,6 +10,7 @@ evidence written to disk.
 
 from __future__ import annotations
 
+import json
 import threading
 import time
 import uuid
@@ -26,6 +27,7 @@ from websec_lab.auditor.dynamic.collectors import (
     framing_block_markers,
 )
 from websec_lab.auditor.dynamic.models import (
+    BusinessDelta,
     ClickjackingResult,
     DynamicAuditResult,
     FrameCheckResult,
@@ -39,9 +41,41 @@ from websec_lab.transport import is_lab_https, local_get
 
 DEFAULT_EVIDENCE_ROOT = repository_root() / "artifacts" / "auditor"
 
+# Audits against a shared lab target must not interleave: one run's defense
+# swap or business write could otherwise be attributed to another run.
+_SHARED_TARGET_LOCK = threading.Lock()
+
 
 class AuditStepError(RuntimeError):
     """Raised when one audit step fails after retries (T0715)."""
+
+
+def _victim_defense(victim_origin: str, token: str) -> str | None:
+    """Current defense profile name via the local test API, or None."""
+
+    try:
+        response = local_get(
+            f"{victim_origin}/api/test/defense",
+            headers={"X-Websec-Test-Token": token},
+            timeout=4,
+        )
+        payload = response.json()
+        return str(payload.get("profile")) if response.status_code == 200 else None
+    except Exception:  # noqa: BLE001 - optional context, never fatal
+        return None
+
+
+def _probe_origin_available(origin: str) -> tuple[bool, str | None]:
+    """Check whether ``origin`` serves the /probe/embed harness entry."""
+
+    probe_url = f"{origin.rstrip('/')}/probe/embed?target=http://127.0.0.1:5100/login"
+    try:
+        response = local_get(probe_url, timeout=4, allow_redirects=False)
+    except Exception as exc:  # noqa: BLE001 - reason is recorded verbatim
+        return False, f"探针来源不可达：{type(exc).__name__}"
+    if response.status_code != 200:
+        return False, f"探针入口返回 HTTP {response.status_code}（{probe_url}）"
+    return True, None
 
 
 @dataclass(slots=True)
@@ -126,7 +160,9 @@ def _wait_title_loads(page: Page, minimum: int, timeout_s: float) -> int:
     return -1
 
 
-def _victim_state(check: StateCheckConfig) -> dict[str, int]:
+def _victim_state(check: StateCheckConfig) -> dict[str, object]:
+    """Full record snapshot for record-level attribution (round-1 §4)."""
+
     response = local_get(
         f"{check.victim_origin}/api/test/state/{check.username}",
         headers={"X-Websec-Test-Token": check.token},
@@ -135,14 +171,56 @@ def _victim_state(check: StateCheckConfig) -> dict[str, int]:
     response.raise_for_status()
     payload = response.json()
     return {
-        "transfers": len(payload["transfers"]),
-        "grants": len(payload["grants"]),
         "balance_cents": payload["account"]["balance_cents"],
+        "transfers": [
+            {
+                "id": item["id"],
+                "recipient": item["recipient"],
+                "amount_cents": item["amount_cents"],
+                "note": item.get("note", ""),
+            }
+            for item in payload["transfers"]
+        ],
+        "grants": [
+            {"id": item["id"], "client_name": item["client_name"], "scope": item["scope"]}
+            for item in payload["grants"]
+        ],
     }
 
 
-def _state_changed(before: dict[str, int], after: dict[str, int]) -> bool:
-    return before != after
+def _business_delta(
+    before: dict[str, object] | None, after: dict[str, object] | None
+) -> BusinessDelta:
+    """Diff full records so only genuinely new entries are attributed."""
+
+    if before is None or after is None:
+        return BusinessDelta(changed=None, note="缺少前后业务快照，无法归因")
+    before_transfer_ids = {item["id"] for item in before["transfers"]}
+    before_grant_ids = {item["id"] for item in before["grants"]}
+    new_transfers = [item for item in after["transfers"] if item["id"] not in before_transfer_ids]
+    new_grants = [item for item in after["grants"] if item["id"] not in before_grant_ids]
+    after_grant_ids = {item["id"] for item in after["grants"]}
+    removed = [gid for gid in before_grant_ids if gid not in after_grant_ids]
+    balance_delta = after["balance_cents"] - before["balance_cents"]
+    changed = bool(new_transfers or new_grants or removed or balance_delta)
+    parts = []
+    if new_transfers:
+        parts.append(f"新增转账 {len(new_transfers)} 笔")
+    if new_grants:
+        parts.append(f"新增授权 {len(new_grants)} 项")
+    if removed:
+        parts.append(f"撤销授权 {len(removed)} 项")
+    if balance_delta:
+        parts.append(f"余额变化 {balance_delta:+d} 分")
+    note = "；".join(parts) if parts else "未观察到业务记录变化"
+    return BusinessDelta(
+        balance_delta_cents=balance_delta,
+        new_transfers=new_transfers,
+        new_grants=new_grants,
+        removed_grant_ids=removed,
+        changed=changed,
+        note=note,
+    )
 
 
 def _perform_login(page: Page, config: LoginConfig, timeout_ms: int) -> str:
@@ -249,10 +327,27 @@ def _scan_hijack_points(
     config: DynamicAuditConfig,
     collector: EvidenceCollector,
 ) -> tuple[list[dict[str, object]], str | None]:
-    """Open the target top-level and record where a hijacked click would land."""
+    """Open the target top-level and record where a hijacked click would land.
+
+    Round-2 §1: the run keeps a JSON snapshot of the candidate controls
+    (URL, timestamp, basis, geometry) next to the numbered screenshot so the
+    table indexes and screenshot labels stay in sync.
+    """
 
     page.goto(config.target_url, wait_until="load", timeout=config.step_timeout_ms)
     points = scan_hijackable_elements(page)
+    viewport = page.viewport_size or {"width": 0, "height": 0}
+    snapshot = {
+        "url": page.url,
+        "captured_at": time.time(),
+        "viewport": {"width": viewport["width"], "height": viewport["height"]},
+        "coordinate_system": "viewport-css-px",
+        "count": len(points),
+        "points": points,
+    }
+    (Path(collector.evidence_dir) / "hijack_points.json").write_text(
+        json.dumps(snapshot, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     if not points:
         return [], None
     screenshot = Path(collector.evidence_dir) / "hijack_points.png"
@@ -367,13 +462,14 @@ def _check_clickjacking(
             loads = int(page.title().split(":", 1)[1])
     screenshot_after = collector.screenshot("clickjacking_after")
 
-    state_after: dict[str, int] | None = None
+    state_after: dict[str, object] | None = None
     if config.state_check is not None:
         state_after = _victim_state(config.state_check)
 
+    delta = _business_delta(state_before, state_after)
     triggered: bool | None = None
     if state_before is not None and state_after is not None:
-        triggered = _state_changed(state_before, state_after)
+        triggered = delta.changed
 
     return ClickjackingResult(
         clicked=clicked,
@@ -381,15 +477,16 @@ def _check_clickjacking(
         sensitive_action_triggered=triggered,
         state_before=state_before,
         state_after=state_after,
+        business_delta=delta,
         screenshot_before=screenshot_before,
         screenshot_after=screenshot_after,
         note=(
             "frame-busting navigated the top page; misleading interface removed before click"
             if busted_out
             else (
-                f"scenario={config.scenario}; steps={len(targets)}; frame content reloaded"
+                f"scenario={config.scenario}; steps={len(targets)}; {delta.note}"
                 if loads >= 2
-                else "no in-frame submission observed after the click"
+                else f"scenario={config.scenario}; 未观察到点击后的提交跳转；{delta.note}"
             )
         ),
     )
@@ -397,6 +494,13 @@ def _check_clickjacking(
 
 def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
     """Execute one dynamic audit and persist all evidence."""
+
+    with _SHARED_TARGET_LOCK:
+        return _run_dynamic_audit_locked(config)
+
+
+def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
+    """Serialized implementation: one audit per shared lab target at a time."""
 
     run_id = uuid.uuid4().hex[:12]
     evidence_dir = _resolve_evidence_root(config.evidence_root) / run_id
@@ -407,6 +511,13 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
         target_url=config.target_url,
         evidence_dir=str(evidence_dir),
     )
+    result.requested_probe_origin = config.probe_origin
+
+    # Defense context snapshot at start (round-1 §4); compared again at the end.
+    if config.state_check is not None:
+        result.defense_before = _victim_defense(
+            config.state_check.victim_origin, config.state_check.token
+        )
 
     harness_origin = ""
     harness_server = None
@@ -426,11 +537,23 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
 
             if not is_local_target(config.probe_origin):
                 raise ValueError("Probe must be a local lab origin")
+            available, reason = _probe_origin_available(config.probe_origin)
+            if not available:
+                # Requested origin cannot host the probe: keep the run, mark
+                # the source verification as not completed with the reason.
+                result.probe_unavailable_reason = reason
+                result.probe_origin_match = False
+                result.session_status = "unconfirmed"
+                result.session_evidence = {"reason": reason}
+                raise AuditStepError(reason)
             harness_origin = config.probe_origin.rstrip("/")
+            result.probe_origin_match = True
         elif is_lab_https(config.target_url):
             harness_origin = "https://audit.test:8443"
+            result.probe_origin_match = None
         else:
             harness_origin, harness_server = _start_harness(config.harness_port)
+            result.probe_origin_match = None
         result.probe_origin = harness_origin
 
         session = BrowserSession(
@@ -468,11 +591,19 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
                     final_url=final_url,
                     success=True,
                 )
+                result.session_status = "logged_in"
+                result.session_evidence = {
+                    "login_final_url": final_url,
+                    "storage_state": storage_state,
+                }
+                result.final_url = final_url
+                result.final_url_stage = "login"
             except Exception as exc:  # noqa: BLE001
                 _fail("login", exc)
                 result.login = LoginResult(
                     performed=True, username=config.login.username, success=False
                 )
+                result.session_status = "login_failed"
 
         # Framing probe with multi-signal verdict (T0704/T0705/T0709).
         if not result.errors:
@@ -484,17 +615,48 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
                     config.retries,
                     "framing_probe",
                 )
+                loaded = str((result.framing.signals or {}).get("loaded_frame_url") or "")
+                if result.framing.verdict == "allowed" and "/login" in loaded:
+                    # Embedded document redirected to the login page: the
+                    # embedding request did not carry the target session.
+                    if result.session_status == "logged_in":
+                        result.session_status = "login_page_embedded"
+                        result.session_evidence = {
+                            **result.session_evidence,
+                            "loaded_frame_url": loaded,
+                            "note": "嵌入成功但文档被重定向到登录页，嵌入请求未携带目标账户会话",
+                        }
+                    else:
+                        result.session_status = "login_page_embedded"
+                        result.session_evidence = {
+                            "loaded_frame_url": loaded,
+                            "note": "嵌入成功但文档为登录页，未提供登录条件",
+                        }
+                elif (
+                    result.session_status == "not_attempted" and result.framing.verdict == "allowed"
+                ):
+                    result.session_status = "unconfirmed"
+                    result.session_evidence = {
+                        "note": "未执行登录，且嵌入文档不是登录页，无法确认会话状态"
+                    }
+                if loaded and result.final_url_stage is None:
+                    result.final_url = loaded
+                    result.final_url_stage = "framing_probe"
+                elif loaded and result.final_url_stage == "framing_probe":
+                    result.final_url = loaded
             except Exception as exc:  # noqa: BLE001
                 _fail("framing_probe", exc)
 
         # Coordinate click + business-state verification (T0710).
+        # Business-changing steps are NOT retried: a retry could re-submit an
+        # already-committed sensitive action and double the recorded effect.
         if config.clickjacking and not result.errors:
             try:
                 result.clickjacking = _retryable(
                     lambda: _check_clickjacking(
                         page, harness_origin, config.target_url, collector, config
                     ),
-                    config.retries,
+                    1,
                     "clickjacking",
                 )
             except Exception as exc:  # noqa: BLE001
@@ -518,6 +680,12 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
     except Exception as exc:  # noqa: BLE001 - browser/harness startup failures
         _fail("startup", exc)
     finally:
+        if config.state_check is not None:
+            result.defense_after = _victim_defense(
+                config.state_check.victim_origin, config.state_check.token
+            )
+            if result.defense_before is not None and result.defense_after is not None:
+                result.defense_changed_during_run = result.defense_before != result.defense_after
         if collector is not None:
             try:
                 collector.dump_logs()
@@ -526,6 +694,7 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
                 )
                 result.console_count = len(collector.console)
                 result.network_count = len(collector.network)
+                result.network_truncated = collector.network_truncated
                 result.csp_violations = list(collector.csp_violations)
                 result.page_errors = list(collector.page_errors)
             except Exception:  # pragma: no cover - evidence dump is best-effort

@@ -60,6 +60,7 @@ class EvidenceCollector:
     evidence_dir: Path
     console: list[ConsoleEntry] = field(default_factory=list)
     network: list[NetworkEntry] = field(default_factory=list)
+    network_truncated: bool = False
     csp_violations: list[str] = field(default_factory=list)
     page_errors: list[str] = field(default_factory=list)
     files: list[str] = field(default_factory=list)
@@ -88,12 +89,24 @@ class EvidenceCollector:
 
     def _on_response(self, response) -> None:  # type: ignore[no-untyped-def]
         request = response.request
-        if len(self.network) >= NETWORK_LOG_LIMIT:
-            return
         try:
             resource_type = request.resource_type
         except Exception:  # pragma: no cover - defensive against closed requests
             resource_type = "unknown"
+
+        # Round-2 §4: document responses are key framing evidence and are
+        # ALWAYS captured, even after the ordinary network log hits its cap.
+        if resource_type == "document":
+            headers: dict[str, list[str]] = {}
+            for item in response.headers_array():
+                headers.setdefault(item["name"].lower(), []).append(item["value"])
+            self.documents.append(
+                {"url": response.url, "status": response.status, "headers": headers}
+            )
+
+        if len(self.network) >= NETWORK_LOG_LIMIT:
+            self.network_truncated = True
+            return
         self.network.append(
             NetworkEntry(
                 timestamp=time.time(),
@@ -103,13 +116,6 @@ class EvidenceCollector:
                 resource_type=resource_type,
             )
         )
-        if resource_type == "document":
-            headers: dict[str, list[str]] = {}
-            for item in response.headers_array():
-                headers.setdefault(item["name"].lower(), []).append(item["value"])
-            self.documents.append(
-                {"url": response.url, "status": response.status, "headers": headers}
-            )
 
     # ---- evidence writers --------------------------------------------------
 
@@ -132,11 +138,50 @@ class EvidenceCollector:
             encoding="utf-8",
         )
         network_path = self.evidence_dir / "network_log.json"
+        network_payload = {
+            "truncated": self.network_truncated,
+            "truncation_note": (
+                f"普通资源日志达到上限 {NETWORK_LOG_LIMIT} 后截断；"
+                "document 类型的关键响应始终完整保留在 key_documents.json"
+                if self.network_truncated
+                else ""
+            ),
+            "entries": [entry.as_dict() for entry in self.network],
+        }
         network_path.write_text(
-            json.dumps([entry.as_dict() for entry in self.network], indent=2, ensure_ascii=False),
+            json.dumps(network_payload, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        # Round-2 §4: key document evidence (URL + status + framing headers,
+        # Cookie VALUES stripped) survives independently of the ordinary log.
+        key_documents = [
+            {
+                "url": item["url"],
+                "status": item["status"],
+                "headers": {
+                    name: values
+                    for name, values in item["headers"].items()
+                    if name.lower() not in {"set-cookie", "cookie"}
+                },
+                "set_cookie_present": any(
+                    name.lower() in {"set-cookie", "cookie"} for name in item["headers"]
+                ),
+            }
+            for item in self.documents
+        ]
+        key_path = self.evidence_dir / "key_documents.json"
+        key_path.write_text(
+            json.dumps(
+                {
+                    "count": len(key_documents),
+                    "cookie_values_redacted": True,
+                    "documents": key_documents,
+                },
+                indent=2,
+                ensure_ascii=False,
+            ),
             encoding="utf-8",
         )
-        self.files.extend([console_path.name, network_path.name])
+        self.files.extend([console_path.name, network_path.name, key_path.name])
 
     def save_storage_state(self, name: str = "storage_state.json") -> str:
         path = self.evidence_dir / name

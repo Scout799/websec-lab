@@ -61,7 +61,16 @@ SCAN_SCRIPT = r"""() => {
       .replace(/\s+/g, " ")
       .slice(0, 60);
     if (!text) continue;
-    const submits = el.tagName === "INPUT" ? el.type === "submit" : el.form != null;
+    const inForm = el.form != null;
+    const submits = el.tagName === "INPUT" ? el.type === "submit" : inForm;
+    // Round-2 §1: each point records WHY it was picked (basis), so the
+    // report can label these as candidate controls rather than certainties.
+    const basis = [];
+    if (SENSITIVE.test(text)) basis.push("sensitive_text");
+    if (submits) basis.push("form_submit");
+    else if (inForm) basis.push("inside_form");
+    if (el.tagName === "BUTTON") basis.push("button_tag");
+    if (el.getAttribute("role") === "button") basis.push("aria_button");
     points.push({
       selector: selector(el),
       tag: el.tagName.toLowerCase(),
@@ -70,15 +79,19 @@ SCAN_SCRIPT = r"""() => {
       y: Math.round(rect.y),
       width: Math.round(rect.width),
       height: Math.round(rect.height),
+      in_viewport: rect.bottom > 0 && rect.top < window.innerHeight,
+      disabled: el.disabled === true,
       submits_form: submits,
-      risk: SENSITIVE.test(text) ? "high" : submits ? "medium" : "low",
+      basis: basis,
+      risk: basis.includes("sensitive_text") ? "high" : submits ? "medium" : "low",
     });
   }
-  points.sort((a, b) => {
+  const filtered = points.filter((p) => !p.disabled);
+  filtered.sort((a, b) => {
     const rank = { high: 0, medium: 1, low: 2 };
     return rank[a.risk] - rank[b.risk] || a.y - b.y;
   });
-  return points.slice(0, 20);
+  return filtered.slice(0, 20);
 }"""
 
 HIGHLIGHT_SCRIPT = r"""(points) => {

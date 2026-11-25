@@ -16,6 +16,23 @@
     <a href="{{ url_for('audit_console.audit_report', run_id=last_run) }}">打开报告</a>
   </p>
   {% endif %}
+  {% if active_task_id %}
+  <div class="task-progress" id="task-panel" data-task-id="{{ active_task_id }}">
+    <div class="task-head">
+      <span class="task-label">审计任务</span>
+      <code class="task-id">{{ active_task_id }}</code>
+      <span class="task-phase" id="task-phase">排队中…</span>
+    </div>
+    <div class="task-bar"><div class="task-bar-fill" id="task-bar-fill"></div></div>
+    <div class="task-detail" id="task-detail"></div>
+    <div class="task-links" id="task-links" hidden>
+      <a class="task-link primary" id="task-open" href="#">打开报告</a>
+      <a class="task-link" id="task-dl-html" href="#">HTML</a>
+      <a class="task-link" id="task-dl-md" href="#">Markdown</a>
+      <a class="task-link" id="task-dl-json" href="#">JSON</a>
+    </div>
+  </div>
+  {% endif %}
 
   <div class="audit-grid">
   <form method="post" action="{{ url_for('audit_console.audit_run') }}" class="audit-form">
@@ -51,13 +68,36 @@
         {% endfor %}
       </select>
     </label>
+    <label>
+      <span>浏览器（可多选，依次运行；Ctrl/Shift 点选）</span>
+      <select name="browsers" class="audit-select" multiple size="{{ available_browsers | length }}">
+        {% for browser in available_browsers %}
+        <option value="{{ browser.channel }}"{% if browser.channel == "chrome" %} selected{% endif %}>
+          {{ browser.name }}（{{ browser.channel }}）
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>视口类型</span>
+      <select name="viewport" class="audit-select">
+        <option value="desktop" selected>桌面（1280×720）</option>
+        <option value="mobile">移动（360×640）</option>
+      </select>
+    </label>
+    <label class="audit-check">
+      <input type="checkbox" name="signals">
+      <span>启用双通道信号采集（CSP 报告 + 交互启发式；目标 URL 将附带 lab_run 标记）</span>
+    </label>
     <button type="submit" class="audit-submit">运行审计</button>
     <p class="audit-hint">审计器只接受本地目标（loopback 或 *.test），一次运行约 5–10 秒。</p>
   </form>
 
   <aside class="audit-live">
     <h2>受害者实况 · 实时</h2>
-    <p class="live-sub">alice · 每 1.5 秒自动刷新，点位出现在这里 = 攻击真的改变了业务状态</p>
+    <p class="live-sub">
+      账号 <code id="live-username">alice</code> · 每 1.5 秒自动刷新（跟随左侧表单），点位出现在这里 = 攻击真的改变了业务状态
+    </p>
     <p class="live-balance" id="live-balance">--</p>
     <p class="live-meta" id="live-meta">加载中…</p>
     <h3>最近交易</h3>
@@ -75,12 +115,17 @@
   <section class="audit-recent">
     <h2>最近的报告</h2>
     <table>
-      <tr><th>运行编号</th><th>目标</th><th>时间</th></tr>
+      <tr><th>运行编号</th><th>目标</th><th>时间</th><th>下载</th></tr>
       {% for item in recent %}
       <tr>
         <td><a href="{{ url_for('audit_console.audit_report', run_id=item.run_id) }}"><code>{{ item.run_id }}</code></a></td>
         <td class="muted">{{ item.target }}</td>
         <td class="muted">{{ item.when }}</td>
+        <td class="dl-links">
+          <a href="{{ url_for('audit_console.audit_download', run_id=item.run_id, fmt='html') }}">HTML</a>
+          <a href="{{ url_for('audit_console.audit_download', run_id=item.run_id, fmt='md') }}">MD</a>
+          <a href="{{ url_for('audit_console.audit_download', run_id=item.run_id, fmt='json') }}">JSON</a>
+        </td>
       </tr>
       {% endfor %}
     </table>
@@ -148,8 +193,13 @@
     }
 
     async function poll() {
+      // 账本跟随表单账号（round-1 §4）：改了用户名，面板与查询同步切换
+      const usernameInput = document.querySelector('input[name="username"]');
+      const username = (usernameInput && usernameInput.value.trim()) || "alice";
+      const label = document.getElementById("live-username");
+      if (label) label.textContent = username;
       try {
-        const response = await fetch("/audit/state?username=alice", { cache: "no-store" });
+        const response = await fetch("/audit/state?username=" + encodeURIComponent(username), { cache: "no-store" });
         if (!response.ok) throw new Error(String(response.status));
         render(await response.json());
       } catch (error) {
@@ -160,6 +210,57 @@
 
     poll();
     setInterval(poll, 1500);
+
+    // ---- 任务进度轮询（round-2 §2） ----
+    const taskPanel = document.getElementById("task-panel");
+    if (taskPanel) {
+      const taskId = taskPanel.dataset.taskId;
+      const phaseEl = document.getElementById("task-phase");
+      const barEl = document.getElementById("task-bar-fill");
+      const detailEl = document.getElementById("task-detail");
+      const linksEl = document.getElementById("task-links");
+      const openEl = document.getElementById("task-open");
+      const dlHtml = document.getElementById("task-dl-html");
+      const dlMd = document.getElementById("task-dl-md");
+      const dlJson = document.getElementById("task-dl-json");
+      const PHASE_STEPS = ["queued", "validate", "defense", "login", "framing",
+        "click", "hijack_points", "report", "done"];
+
+      async function pollTask() {
+        try {
+          const response = await fetch("/audit/task/" + taskId, { cache: "no-store" });
+          if (!response.ok) throw new Error(String(response.status));
+          const task = await response.json();
+          phaseEl.textContent = task.phase_label || task.phase || task.status;
+          const step = PHASE_STEPS.indexOf(task.phase);
+          const progress = Math.max(5, Math.round(((step < 0 ? 0 : step) + 1) / PHASE_STEPS.length * 100));
+          barEl.style.width = progress + "%";
+          barEl.className = "task-bar-fill" + (task.status === "failed" ? " failed" : "");
+          if (task.error) {
+            detailEl.textContent = "失败原因：" + task.error;
+            detailEl.className = "task-detail error";
+          }
+          if (task.status === "done" && task.run_id) {
+            const runId = task.run_id;
+            openEl.href = "/audit/" + runId;
+            dlHtml.href = "/audit/download/" + runId + "/html";
+            dlMd.href = "/audit/download/" + runId + "/md";
+            dlJson.href = "/audit/download/" + runId + "/json";
+            linksEl.hidden = false;
+            clearInterval(taskTimer);
+          }
+          if (task.status === "interrupted") {
+            detailEl.textContent = "任务被中断：" + (task.error || "进程重启");
+            clearInterval(taskTimer);
+          }
+        } catch (error) {
+          phaseEl.textContent = "状态不可达（刷新页面重试）";
+        }
+      }
+
+      const taskTimer = setInterval(pollTask, 1200);
+      pollTask();
+    }
   })();
 </script>
 
@@ -200,6 +301,31 @@
     border: 1px solid #2f7d5b; background: #eefaf2; color: #1f6b4a;
     border-radius: 8px; padding: 10px 14px; font-size: 14px;
   }
+  .task-progress {
+    margin: 14px 0; padding: 14px 16px; border-radius: 10px;
+    border: 1px solid #cfd8e6; background: #f8fafd;
+  }
+  .task-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+  .task-label { font-weight: 700; color: #10254d; }
+  .task-id { font-size: 12px; color: #68758b; }
+  .task-phase { margin-left: auto; color: #245bd7; font-weight: 600; font-size: 13px; }
+  .task-bar { height: 8px; border-radius: 4px; background: #e2e8f0; margin: 10px 0 6px; overflow: hidden; }
+  .task-bar-fill {
+    height: 100%; width: 0; border-radius: 4px;
+    background: linear-gradient(90deg, #245bd7, #4c8aff);
+    transition: width 0.4s ease;
+  }
+  .task-bar-fill.failed { background: #e2606b; }
+  .task-detail { font-size: 12px; color: #68758b; }
+  .task-detail.error { color: #b3261e; }
+  .task-links { display: flex; gap: 10px; margin-top: 10px; }
+  .task-link {
+    padding: 6px 14px; border-radius: 6px; border: 1px solid #cfd8e6;
+    color: #10254d; text-decoration: none; font-size: 13px;
+  }
+  .task-link.primary { background: #245bd7; color: #fff; border-color: #245bd7; font-weight: 700; }
+  .dl-links a { color: #245bd7; text-decoration: none; margin-right: 8px; font-size: 12px; }
+  .dl-links a:hover { text-decoration: underline; }
   .audit-live {
     margin-top: 26px; padding: 18px 20px; border-radius: 14px;
     border: 1px solid #dfe6f1; background: #fff;

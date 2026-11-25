@@ -23,15 +23,18 @@ def source_files():
         ".pre-commit-config.yaml",
         ".env.example",
     ]
-    files = [ROOT / name for name in names]
+    files = [ROOT / name for name in names if (ROOT / name).is_file()]
     for folder in ("config", "migrations", "scripts", "src", "tests", "docs", "tools", ".github"):
+        folder_path = ROOT / folder
+        if not folder_path.is_dir():
+            continue
         files.extend(
             path
-            for path in (ROOT / folder).rglob("*")
+            for path in folder_path.rglob("*")
             if path.is_file()
             and not any(p == "__pycache__" or p.endswith(".egg-info") for p in path.parts)
         )
-    return sorted(files)
+    return sorted(set(files))
 
 
 def main():

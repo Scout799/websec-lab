@@ -74,3 +74,12 @@ def local_get(url: str, **kwargs) -> requests.Response:
         return requests.get(url, **kwargs)
     with lab_session() as session:
         return session.get(url, **kwargs)
+
+
+def local_post(url: str, **kwargs) -> requests.Response:
+    """POST counterpart of :func:`local_get` for lab HTTPS origins."""
+
+    if not is_lab_https(url):
+        return requests.post(url, **kwargs)
+    with lab_session() as session:
+        return session.post(url, **kwargs)

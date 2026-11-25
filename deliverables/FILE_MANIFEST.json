@@ -1,0 +1,1082 @@
+{
+  "version": "1.0.0",
+  "files": 215,
+  "manifest_excludes_itself": true,
+  "entries": [
+    {
+      "path": ".env.example",
+      "bytes": 174,
+      "sha256": "4a8ca8f2e26227c310d385046fcfd95c29f48edf18aa0bc3e26486e03d61de5b"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 708,
+      "sha256": "e12f44933a69b7c800a42438e3c28b71f6966ddb1249ac19f7b86cb08a08c8f6"
+    },
+    {
+      "path": "artifacts/finalization/acceptance.json",
+      "bytes": 204,
+      "sha256": "9ea13df112cf5a9d1b3522371b850ef4b14e52fb0a56fe3e484f334971661a02"
+    },
+    {
+      "path": "compose.yaml",
+      "bytes": 366,
+      "sha256": "e8e1e896bccfaf4be2e6aa96ddc110f8bf17bd76753276f162f8b509b5fb92d0"
+    },
+    {
+      "path": "config/defense.yaml",
+      "bytes": 8547,
+      "sha256": "9f37eb555b956de5619de18a553bba6d47d44bba924dbaf635fcfaba06bbed2f"
+    },
+    {
+      "path": "config/experiments.yaml",
+      "bytes": 1128,
+      "sha256": "d306e3d780b3233bf92617ac148d35b2cc5e59b7c96de938fd2259ad5fa73b7d"
+    },
+    {
+      "path": "config/lab.https.yaml",
+      "bytes": 1128,
+      "sha256": "4498a7025f0612f08ed955df76a52319f51b40d92cb84d06cc6d72c6554a5dda"
+    },
+    {
+      "path": "config/lab.yaml",
+      "bytes": 1245,
+      "sha256": "488812fc149e0f727fd301d30c0f3b7ef2f53e2393bc0b15e9fb072e7e62a936"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "bytes": 859,
+      "sha256": "3de94c6e0c8167e89ea0240fa744e561c63bacc424fd38e44b3f7932fe34f430"
+    },
+    {
+      "path": "Dockerfile",
+      "bytes": 949,
+      "sha256": "c50dae6f41725ffd528cd8fabe6ca32fe84a820b1dbbc36b8a6270e8130945d1"
+    },
+    {
+      "path": "docs/architecture.md",
+      "bytes": 4398,
+      "sha256": "34bf04cbb68c2f3594e8df065d2ed7a1d23a514cbee1115ec22f80645c840e31"
+    },
+    {
+      "path": "docs/attack-implementation.md",
+      "bytes": 8402,
+      "sha256": "5cea9d0084f238cfbc470770439d7912c7f749ec20d4ded095a565adecdce79a"
+    },
+    {
+      "path": "docs/audit-fix-2026-11-04.md",
+      "bytes": 9327,
+      "sha256": "baf6e75e14bbb2635782bd476030c87264179d1c7a408ddc1a1beb0321337175"
+    },
+    {
+      "path": "docs/development.md",
+      "bytes": 1099,
+      "sha256": "a59c1deaa2f176267cde8e9d1712893e97c45a7d44c2dbc4381cc819fa4b40bf"
+    },
+    {
+      "path": "docs/final-report.md",
+      "bytes": 19461,
+      "sha256": "63bdbd30481a3e952c2a1c9f6368b0b6272f6a5e241f1d94078b1bd8457636af"
+    },
+    {
+      "path": "docs/finalization-ledger.md",
+      "bytes": 3844,
+      "sha256": "4a4f03e5add3c996feff67c8f7c2525e31a953b6de1865e5019c6ffb7ae879d6"
+    },
+    {
+      "path": "docs/glossary.md",
+      "bytes": 3183,
+      "sha256": "949ad02f3382df1e0748f7d61a600d32ed845737d93a7546b4eff5a4dec771ab"
+    },
+    {
+      "path": "docs/how-to-run.md",
+      "bytes": 7707,
+      "sha256": "4573c331ad33824cfcade6be1f532eb6d75eb637c9d32177ee67797bb35a76fe"
+    },
+    {
+      "path": "docs/https-progress-2026-11-04.md",
+      "bytes": 9979,
+      "sha256": "ad0781cacffada8ed06c892e450a51de3fb77b425c0df9bf606d92f3a566451b"
+    },
+    {
+      "path": "docs/https-samesite.md",
+      "bytes": 8218,
+      "sha256": "13b37a11835f6fbeb590fe85903ecafb13e516e6571447adb8e13cd715383c97"
+    },
+    {
+      "path": "docs/m3-plan.md",
+      "bytes": 2968,
+      "sha256": "10084fe75f09c83b5cf9002d5cddda2acf9d7f66d08259bd58ac10fb60b468ba"
+    },
+    {
+      "path": "docs/m5-defense.md",
+      "bytes": 5217,
+      "sha256": "64b9beb08a7bfbb34a37a9cefa635e4a77fe2ccacef9d8fb1048c7dddfa298b1"
+    },
+    {
+      "path": "docs/m6-analyzer.md",
+      "bytes": 5325,
+      "sha256": "b55cd43a6568386803a9755923329b78789579dd586a539ca9d02001e31eb183"
+    },
+    {
+      "path": "docs/m7-dynamic.md",
+      "bytes": 5257,
+      "sha256": "ca8e449def8cd0a54cf46153d86224e456e58d8c1ff5a461d9fc6d223413f68b"
+    },
+    {
+      "path": "docs/project-overview.md",
+      "bytes": 7108,
+      "sha256": "dd889e25f291367be7fc2fcf65fdfb2af18e9d8f7d0858878b7678cb3c7a3ec1"
+    },
+    {
+      "path": "docs/quickstart.md",
+      "bytes": 3643,
+      "sha256": "f7f980742ca9c970897c17adb2b4fd4e10386de02876e5ff28e210679ec694cb"
+    },
+    {
+      "path": "docs/risks.md",
+      "bytes": 2465,
+      "sha256": "2e1460f14a811f6e8336e885f527abb065bd5f0b91b039cb860d62696a74d5d8"
+    },
+    {
+      "path": "docs/scenario-fingerprints.md",
+      "bytes": 3433,
+      "sha256": "c4e5ef16a63750b1e5cfc0ab59823ab8e4f83568c5f4d6093151646696b1db54"
+    },
+    {
+      "path": "docs/status.md",
+      "bytes": 2947,
+      "sha256": "06b2e98498bf0806e2193410a0043d481a5bc9930c489b889db9bf5fc0366898"
+    },
+    {
+      "path": "docs/threat-model.md",
+      "bytes": 2301,
+      "sha256": "c66fb696d076ce7899e833f55ee5aab330986a0f6776db0b165e72d4519c2775"
+    },
+    {
+      "path": "docs/version-manifest.md",
+      "bytes": 815,
+      "sha256": "ccf50410f63924786ec128aa63bb87bdee505b4c4d82a3f87d6c1589e1b1f41c"
+    },
+    {
+      "path": "docs/审计模块三轮开发计划.md",
+      "bytes": 17693,
+      "sha256": "6d93c6aa9d7e1bd2724d02828da2e59fb0c044f80a82a87915f0e3b6c19952df"
+    },
+    {
+      "path": "docs/项目运行与实现说明.md",
+      "bytes": 3164,
+      "sha256": "66abe8d02cec2aa967f37aa8b5b4220c6ba7f4796eb7f98bd63773aea7eb1488"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1105,
+      "sha256": "a81daf808a02075f64b4d2c32ed47cfa7cf5dfe567675e1b6bb9b29f49b0a5a8"
+    },
+    {
+      "path": "migrations/alembic.ini",
+      "bytes": 577,
+      "sha256": "2fba30be591a028c44feeafd27c520ab986b590abd1733abdd471724f8f6db8d"
+    },
+    {
+      "path": "migrations/env.py",
+      "bytes": 1247,
+      "sha256": "a9cd564102e4ccdc9a6e775fb2d9e3da7bfe5e5909773b303189a5aaa13d3dce"
+    },
+    {
+      "path": "migrations/README",
+      "bytes": 206,
+      "sha256": "fd7421178a093d91239bc783a4fd4bad07fefcbf26b2f05222f5df38c43818b4"
+    },
+    {
+      "path": "migrations/script.py.mako",
+      "bytes": 621,
+      "sha256": "5ead71857bfde2f0cae733c2738cc32c8a0cd15a51e91b9e4dbc24f737d461d1"
+    },
+    {
+      "path": "migrations/versions/0001_initial_victim_schema.py",
+      "bytes": 5507,
+      "sha256": "ae7bea31cb3527ed156271b1bb3b417b09e0424cd0ea88f47a5609c233af713d"
+    },
+    {
+      "path": "migrations/versions/0002_add_confirmation_tokens.py",
+      "bytes": 1785,
+      "sha256": "ca28c967b2b8cbe05167103caebfb85c32c417df77d56804d13177894ad2163e"
+    },
+    {
+      "path": "pyproject.toml",
+      "bytes": 1734,
+      "sha256": "6b962f20fd9162327fd8fbc8616780ae29aaef9feb1a9ed385ca0e61d6f5d386"
+    },
+    {
+      "path": "README.md",
+      "bytes": 2356,
+      "sha256": "f1afa34b8041f92d8c6dff67c56933401706f05f272825c779378ed7a8897738"
+    },
+    {
+      "path": "scripts/browser_smoke.py",
+      "bytes": 1475,
+      "sha256": "48277afc79be3ccca4d5357e8a93bb741aeb3557d117a740cbb65a06c0a2d686"
+    },
+    {
+      "path": "scripts/build_final_report.py",
+      "bytes": 23059,
+      "sha256": "34c2d4360999e2157b3bdfbfb4c267db7c7f088f4c1ec5bfcad725a5f00d25ff"
+    },
+    {
+      "path": "scripts/clean_install_smoke.py",
+      "bytes": 1915,
+      "sha256": "d165d696abb33d6e80cfca97161ef6fe6da89dc8b2e6f93109a54711c320597a"
+    },
+    {
+      "path": "scripts/container_healthcheck.py",
+      "bytes": 792,
+      "sha256": "0fa461b820dbdb088c38e494ab7f1ea2d39acf78237f4523de4a5abe1e0a1098"
+    },
+    {
+      "path": "scripts/container_smoke.py",
+      "bytes": 1907,
+      "sha256": "81b0bf02cfcde379e34bdbe4bba6f487f5677d03be62f984a9707eb6e0696b64"
+    },
+    {
+      "path": "scripts/diagnose_container_browser.py",
+      "bytes": 1729,
+      "sha256": "42276f97fc740ecd83e8d2f5a10952e41d057cc65d137f4fd957be0d50441f3a"
+    },
+    {
+      "path": "scripts/finalize_results.py",
+      "bytes": 16103,
+      "sha256": "632f0d27d3a4ac0cf68971831bb868ff9ee408778554a1e078afb8967260c0f4"
+    },
+    {
+      "path": "scripts/https-lab.ps1",
+      "bytes": 685,
+      "sha256": "2d6746c139ed01abda89174a839c80f6fe0d6d6f0cd246cd6b48a94a644b8c6b"
+    },
+    {
+      "path": "scripts/https_click_diagnostic.py",
+      "bytes": 3705,
+      "sha256": "be8edb11b14732911a0a5189fdd757654573ea4f1c0010f7dee6da0fb12502e7"
+    },
+    {
+      "path": "scripts/https_env_smoke.py",
+      "bytes": 3161,
+      "sha256": "51a9f8c1f77402b2d882bcb00e5493a4e497b288c5b474872824144a4fe156b6"
+    },
+    {
+      "path": "scripts/m2_smoke.py",
+      "bytes": 2447,
+      "sha256": "32285482b3cb8acc91fb9c4ee4d4f257d11b7b3503fee235cc6894a4989bfbcb"
+    },
+    {
+      "path": "scripts/m3_smoke.py",
+      "bytes": 13657,
+      "sha256": "7a43c4099b2238e795ec90b4610cc85399338498205d95bd8dc18bdb2ac293ca"
+    },
+    {
+      "path": "scripts/m4_smoke.py",
+      "bytes": 7792,
+      "sha256": "f5f23d6cdde51e7fe8f2b8f366b7a8a67a078f387e8dcb4039186064526ec744"
+    },
+    {
+      "path": "scripts/m5_smoke.py",
+      "bytes": 11330,
+      "sha256": "1c3ba9e21287fdb0fe3091f9f5e11c4bcee1bbcb22014eb725352e584bf5fe62"
+    },
+    {
+      "path": "scripts/m6_smoke.py",
+      "bytes": 4866,
+      "sha256": "da2b1e83620cf78efdfb83d881413783531e56b4880b1742d4adbbc05b9576d8"
+    },
+    {
+      "path": "scripts/m7_smoke.py",
+      "bytes": 6954,
+      "sha256": "4ba55b5afaa6c74e527130c885aef400e7a59f627e9f01537f9934863252e169"
+    },
+    {
+      "path": "scripts/m8_smoke.py",
+      "bytes": 4404,
+      "sha256": "6d49101b050cb592731a2e201251c2a3bfa92fbb828c831f599add7325172436"
+    },
+    {
+      "path": "scripts/manual_ui_smoke.py",
+      "bytes": 4253,
+      "sha256": "7bb93fcf36a4c97faf25ff62495c936b15422d77aa54789795989ac93411082b"
+    },
+    {
+      "path": "scripts/record_demo.py",
+      "bytes": 7010,
+      "sha256": "5ac81c32c49f7678e8c8c1758a0c6194554a06d4f66abdda1c15d9ae6a6108c7"
+    },
+    {
+      "path": "scripts/record_demo_video.py",
+      "bytes": 11768,
+      "sha256": "a6a6dc5fafe257b70c128f832b73a6713605e59c4ea2544fc07a122cb7b7cf37"
+    },
+    {
+      "path": "scripts/rehearse_demo.py",
+      "bytes": 3396,
+      "sha256": "85fc7ba92d5b1e06da529c204f907e7bfe687999f12c4df8d5139eec95b34492"
+    },
+    {
+      "path": "scripts/setup-first-time.ps1",
+      "bytes": 2375,
+      "sha256": "1655af06dc3b1d8d1badeeb1c7d00d22f3a36f4ecd962248e0c877bf56c89939"
+    },
+    {
+      "path": "scripts/start-all.ps1",
+      "bytes": 2514,
+      "sha256": "6a862f6bddba7874d1b24e108afdc3ce9b0b3807d37f2740261c7999cc4e93cd"
+    },
+    {
+      "path": "scripts/start_all.py",
+      "bytes": 4010,
+      "sha256": "6b2d43d90291c168f289bc3443c5c0d71eb4f6d71d4d1dc44cc70adb90312249"
+    },
+    {
+      "path": "scripts/verify_samesite_results.py",
+      "bytes": 5496,
+      "sha256": "bce09e6251c6d6814153d843867aba1044d19b677f0f7d8d5fd7869dbb5e0eed"
+    },
+    {
+      "path": "src/websec_lab/__init__.py",
+      "bytes": 65,
+      "sha256": "06f01c3a34f0a373049556bc538affe38a28bbb9d75d46f4111e289f0234956b"
+    },
+    {
+      "path": "src/websec_lab/__main__.py",
+      "bytes": 61,
+      "sha256": "37983a190b709b8f412170f4094d6f6778fb996fed5416b5c813c3b02ce4b986"
+    },
+    {
+      "path": "src/websec_lab/attacker/__init__.py",
+      "bytes": 3856,
+      "sha256": "3b962f36229356b5211dce388433fa659e242b2cff365658cbd4a6b03048d371"
+    },
+    {
+      "path": "src/websec_lab/attacker/demo.py",
+      "bytes": 8263,
+      "sha256": "e250a3c7d642963ef7e77fbe207569e73ccf43fa51b610a26a85d199d3a3d0fd"
+    },
+    {
+      "path": "src/websec_lab/attacker/routes.py",
+      "bytes": 4204,
+      "sha256": "0ea7348c522ee9dbfab0a07bde5b5370cbb974f3d0790ae08f4b42883bd96ef4"
+    },
+    {
+      "path": "src/websec_lab/attacker/runstore.py",
+      "bytes": 4764,
+      "sha256": "2111773cfb12c6c58912d1b39c974fba3cd92cb1cb516e66b03640a677b65927"
+    },
+    {
+      "path": "src/websec_lab/attacker/scenarios.py",
+      "bytes": 14732,
+      "sha256": "239686dc288c88851d0076084a5a95fa7f6ab7b647abe7dff440f786a0687271"
+    },
+    {
+      "path": "src/websec_lab/attacker/window_lab.py",
+      "bytes": 902,
+      "sha256": "11fd55314463a58ec729f3307fc6a4595019c8c9205d4df514e7f50734cac2d8"
+    },
+    {
+      "path": "src/websec_lab/auditor/__init__.py",
+      "bytes": 1306,
+      "sha256": "e000498767fe28c6c33c53900f8fb12e8934444e16cc98fe5712f727e689b008"
+    },
+    {
+      "path": "src/websec_lab/auditor/analyzer.py",
+      "bytes": 10950,
+      "sha256": "28a7df8e8867f5096e3ac8806b2bc903d98387e12eb3dd331d84ae6adcbcce81"
+    },
+    {
+      "path": "src/websec_lab/auditor/audit_console.py",
+      "bytes": 19326,
+      "sha256": "3c7ec3cec03be9796a698ecd9ac8adb3fac1395a356a9bfc42ccae956bc1921e"
+    },
+    {
+      "path": "src/websec_lab/auditor/compare.py",
+      "bytes": 5274,
+      "sha256": "14f366e1d6955258e30ecaeebc5f381b85e29c37846f6c408b60f50020e7f66a"
+    },
+    {
+      "path": "src/websec_lab/auditor/dynamic/__init__.py",
+      "bytes": 532,
+      "sha256": "314cab96bd4056e46d629869cd3f2c1f9a3641a26e184d2da288a77b1a259bd1"
+    },
+    {
+      "path": "src/websec_lab/auditor/dynamic/collectors.py",
+      "bytes": 9732,
+      "sha256": "8e8c549eb376a1ecb5423bf1455c56d359e710d23a8f0291838fb7729e30581a"
+    },
+    {
+      "path": "src/websec_lab/auditor/dynamic/models.py",
+      "bytes": 8051,
+      "sha256": "fa949abfd7c311e1977299eee1da564673b5876cd45afa03f0403186d6ff1ced"
+    },
+    {
+      "path": "src/websec_lab/auditor/dynamic/probe_routes.py",
+      "bytes": 2045,
+      "sha256": "4a86eaa644ae49ce2e4bfea9fdafb195ce04c67bf5f08da50b1f9eb0928c8bf7"
+    },
+    {
+      "path": "src/websec_lab/auditor/dynamic/runner.py",
+      "bytes": 27955,
+      "sha256": "328caa2ca04eef3e06e7612950281a96ae5ac088a938d95f9302594cbaf8cf08"
+    },
+    {
+      "path": "src/websec_lab/auditor/dynamic/session.py",
+      "bytes": 10101,
+      "sha256": "9b5216df86dc0c299d23211e8324a2b2d17a0719756acfa6e6cf0510d64ff2d9"
+    },
+    {
+      "path": "src/websec_lab/auditor/fetch.py",
+      "bytes": 3210,
+      "sha256": "d15eab1afcea6120fa58dd7cd113d3862104250ccbd624663806f4ac8df34d98"
+    },
+    {
+      "path": "src/websec_lab/auditor/headers.py",
+      "bytes": 1608,
+      "sha256": "05b26b2e0f9ce4cae9a5d0c66c8573440ef8a17a19c1e87106f189f96589ce52"
+    },
+    {
+      "path": "src/websec_lab/auditor/hijack_points.py",
+      "bytes": 5828,
+      "sha256": "6fbae448b88f37d1077c361f965ca2be233b738d7e85c6cf1c25827c1d64d4e7"
+    },
+    {
+      "path": "src/websec_lab/auditor/origins.py",
+      "bytes": 3681,
+      "sha256": "72686abdbe491ddb464db41a958c2fa76edd61883d33b85ad367a7f6351dc562"
+    },
+    {
+      "path": "src/websec_lab/auditor/parsers.py",
+      "bytes": 8447,
+      "sha256": "927db74f4b245aec61d57216bdb77e30df93ae730c6fd5d38f5999797b374ba9"
+    },
+    {
+      "path": "src/websec_lab/auditor/report.py",
+      "bytes": 23908,
+      "sha256": "e754ae6eead3add3dbc96a2d22213396b8e23cc52e0b91fdcc71004695186023"
+    },
+    {
+      "path": "src/websec_lab/auditor/routes.py",
+      "bytes": 3538,
+      "sha256": "c54ebc4f3d43b5fd7b89a70163adb4d3b88eecbff6163c08e2b2d81efbd91c9f"
+    },
+    {
+      "path": "src/websec_lab/auditor/rules.py",
+      "bytes": 6074,
+      "sha256": "fbb4c7b8acbdc0378f788b11af142e2b5443b687fab6bf2d07c3a32a6b6c1849"
+    },
+    {
+      "path": "src/websec_lab/auditor/task_queue.py",
+      "bytes": 11543,
+      "sha256": "4806ae6bd05ea5f6c7110506875d46402f4f86e5a8bf2f9f451439e9f74fb95d"
+    },
+    {
+      "path": "src/websec_lab/browser.py",
+      "bytes": 5270,
+      "sha256": "889acd35a491bc3fb07bfea4ebf1b0add9249cb28cf8c13e91c2744b6957d461"
+    },
+    {
+      "path": "src/websec_lab/cli.py",
+      "bytes": 17357,
+      "sha256": "698144dff1b7afe0cd530efffc0efe5b583096407e53cbaaa7d7128855f12e2d"
+    },
+    {
+      "path": "src/websec_lab/config.py",
+      "bytes": 5138,
+      "sha256": "b66d19e1199bbfc00c204bcb233a228d95dc47431b8a3c08fed8582c04b4cce0"
+    },
+    {
+      "path": "src/websec_lab/container_entry.py",
+      "bytes": 507,
+      "sha256": "813b5a7be6bfa56dd57a30b980b89b3f470e85c54d5eec9c8777614bb454e9da"
+    },
+    {
+      "path": "src/websec_lab/defense/__init__.py",
+      "bytes": 497,
+      "sha256": "f11c6da64366f394e3f240e7045d66f1ff6f398f25a53af8aa5ccd29dd838af4"
+    },
+    {
+      "path": "src/websec_lab/defense/profiles.py",
+      "bytes": 13196,
+      "sha256": "2d0801a5f3e94299914f4ddfa009db8a61b64e12ae144e8f21aa13859149ea2c"
+    },
+    {
+      "path": "src/websec_lab/experiments/__init__.py",
+      "bytes": 518,
+      "sha256": "5e98d17ed56454521b1115f9dd6da8b4b96990112f63671392c8d132b4656c18"
+    },
+    {
+      "path": "src/websec_lab/experiments/charts.py",
+      "bytes": 5957,
+      "sha256": "362be1351d96c4310ebef2089dff1df4784d2938ba11f170e88da1e2cd32d10e"
+    },
+    {
+      "path": "src/websec_lab/experiments/final_matrix.py",
+      "bytes": 15960,
+      "sha256": "c959df302bed357ab6a6878c8b614c5e0c7dcded03e1fc0bc8b899495ac2b0e6"
+    },
+    {
+      "path": "src/websec_lab/experiments/matrix.py",
+      "bytes": 4903,
+      "sha256": "fbc3c26eea9cb82a7e47fca8db2e1d93624b9e7c77fd2be4a5eebeda09b73efd"
+    },
+    {
+      "path": "src/websec_lab/experiments/metrics.py",
+      "bytes": 5864,
+      "sha256": "15d0f1e8dc3b597cdbddbdb8a14d36b2f62032c14be35329615b461ac166f85d"
+    },
+    {
+      "path": "src/websec_lab/experiments/runner.py",
+      "bytes": 13469,
+      "sha256": "aa105c5791c10ef2f2a57ee026d2ed5cf33bc7901e5356bdea3e4d3f127a2abd"
+    },
+    {
+      "path": "src/websec_lab/experiments/samesite.py",
+      "bytes": 17945,
+      "sha256": "50bece289b09c6c53e3188e61830085d35ea52fea23c38b50417473da43b0d08"
+    },
+    {
+      "path": "src/websec_lab/extensions.py",
+      "bytes": 439,
+      "sha256": "12fa39493ad0d1e7d4a8c763a3c748e4b4b2e7d8685d8b3c4a236f8a485c0a86"
+    },
+    {
+      "path": "src/websec_lab/https_lab.py",
+      "bytes": 20227,
+      "sha256": "083ce4d8d2d2c996d01adebdf7730017c297cdf0a14a1754f45558d240fef44c"
+    },
+    {
+      "path": "src/websec_lab/partner/__init__.py",
+      "bytes": 3282,
+      "sha256": "d7b6663beb3a46fd84895f5514bbc07c6e2299a27d3ed4b9c857eef6a2d7c417"
+    },
+    {
+      "path": "src/websec_lab/services.py",
+      "bytes": 1571,
+      "sha256": "23bef0b90cd41021d1d1016e5a72fa051c2ee2f03a4499fe9035696f9596a3e4"
+    },
+    {
+      "path": "src/websec_lab/static/css/attacker.css",
+      "bytes": 13998,
+      "sha256": "503eaeac50b0b352b49e97789418400b81717c1830291272b356b312d4e2a5f3"
+    },
+    {
+      "path": "src/websec_lab/static/css/base.css",
+      "bytes": 1409,
+      "sha256": "c464e0dd090b9ba96c8ef12c0d7f950570b9b71fdda3b0834fce91cbc1e2bcc9"
+    },
+    {
+      "path": "src/websec_lab/static/css/demo.css",
+      "bytes": 4249,
+      "sha256": "acd36389ef1d0a3cc427884db1137cedb78b9083f5dcc37ba580b87f8270f8fc"
+    },
+    {
+      "path": "src/websec_lab/static/css/partner.css",
+      "bytes": 3893,
+      "sha256": "eaa44afc78d77446f13a76025e71a8ced80e27e89f7e254cfcc593ead56a957e"
+    },
+    {
+      "path": "src/websec_lab/static/css/victim.css",
+      "bytes": 7882,
+      "sha256": "ccda095522e85f8e1f8704bfd6f97b1db8904fd504e739c899b64db60a48379d"
+    },
+    {
+      "path": "src/websec_lab/static/js/attack-report.js",
+      "bytes": 728,
+      "sha256": "ee59f64d2b914addc3f0b837879eaec660c8a4e50d1d34e7bf6813f6d18032b8"
+    },
+    {
+      "path": "src/websec_lab/static/js/verdict.js",
+      "bytes": 6333,
+      "sha256": "3d2646118f9facdd516fe349236f22250c15429dbc389598ce3cf865a77749fe"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/base.html",
+      "bytes": 1242,
+      "sha256": "9dba713b5498648cd6b38db7e24ac34bb8fdbd5992ff98cd88dab262c429f5f7"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/cookie_lab.html",
+      "bytes": 864,
+      "sha256": "f8ba9198d0637192cef51a7b01b342fb1be30e939b4c02d8ed3b5c6bdadd5090"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/cursor_demo.html",
+      "bytes": 5328,
+      "sha256": "76753783a804fa87c8db76d2a2cb250de19afea4980b3b6313681ff8da6d52d2"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/demo_classic.html",
+      "bytes": 18943,
+      "sha256": "38671e755f727cedfb6198434ed30c7c2ca97f3faae02bf2e25d59bd5a556bcb"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/demo_index.html",
+      "bytes": 2113,
+      "sha256": "d0536aa741d7853a9bf965ccec09cf1d93982f0f7fc9d87d1f058f10deb30e5d"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/index.html",
+      "bytes": 2628,
+      "sha256": "7142a3f9d86de33828c0b7c9be125f66096ed6eca265901eb364b1e88f85d56c"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/_run_header.html",
+      "bytes": 2713,
+      "sha256": "c64377fcc6ad5149fdd00195cfd84d9ec1a754b4700de7dd2f9992373411f9a5"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/bust.html",
+      "bytes": 4134,
+      "sha256": "6999adcb2b489276e931520f1e40685d35a3e5d44d7ec9bc7ca1de75d7fd88fb"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/clip.html",
+      "bytes": 4180,
+      "sha256": "fd6bb1fcf0460f21f1bf14e2f51e7776a0943b40b7c30523264d96c852521250"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/multistep.html",
+      "bytes": 4972,
+      "sha256": "c882d925a71eb02f3841d0b58a3449591e49bee22e7f1299c1c137fc705db293"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/overlay.html",
+      "bytes": 4295,
+      "sha256": "79e31a7e4c3c654f52f82224b0d7a72793f7a07987356a562024e98678bb5d76"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/probe.html",
+      "bytes": 4567,
+      "sha256": "efc39dc14e9a5379c9c7fd092661875411b0721fc0429f4e953f75ae37838c45"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/scroll.html",
+      "bytes": 5349,
+      "sha256": "19e87da4383d2dfdc14f29a98372923745e93cae2ce6c1b8b0c711a8ca8915ca"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/run/tap.html",
+      "bytes": 3803,
+      "sha256": "ef930e83cbafe8a579e03f50c54cfbaf29e94b6a90b42e3e5e916ee2f2f7d372"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/scenario_detail.html",
+      "bytes": 3900,
+      "sha256": "a3b82a358c4dae78ecdaf93a7b7861c3e97ff874067608f74f4d8fb6e5f58f3f"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/window_decoy.html",
+      "bytes": 737,
+      "sha256": "538c525dcc70de29ad00058104a98a784108d4e0dbf51d441bd7a8bcd54d95bf"
+    },
+    {
+      "path": "src/websec_lab/templates/attacker/window_lab.html",
+      "bytes": 1088,
+      "sha256": "dca55a0979982daf3f422c4e66434bc9f0433b6cae3cde3717bef7a45cc69ce8"
+    },
+    {
+      "path": "src/websec_lab/templates/audit_base.html",
+      "bytes": 390,
+      "sha256": "69ed7f22b59c3be19a5881df405998366918fed295668df207ab06045703d430"
+    },
+    {
+      "path": "src/websec_lab/templates/auditor/audit.html",
+      "bytes": 15930,
+      "sha256": "41874a239b0057a8101d539932cde57298a42d236225d798dc45139f60b99694"
+    },
+    {
+      "path": "src/websec_lab/templates/auditor/compare.html",
+      "bytes": 1057,
+      "sha256": "1ce92219acb4b717c1c4866e01efb8e3a130ec851aef046b8a2fc1804007c96c"
+    },
+    {
+      "path": "src/websec_lab/templates/auditor/probe_embed.html",
+      "bytes": 4663,
+      "sha256": "a36bb7f9d528c2ccd04490b30cdb7a95f824e6a629e3b0e37cd0234ade9cab6c"
+    },
+    {
+      "path": "src/websec_lab/templates/auditor/report.html",
+      "bytes": 16699,
+      "sha256": "eac92b0e46c4df05d2ee8a02308d0c9d10567cf15dcd7441f217f44bc2762ebb"
+    },
+    {
+      "path": "src/websec_lab/templates/index.html",
+      "bytes": 1078,
+      "sha256": "b6db199117e352b5de8ed5c9e4e9952a1064b055cd15057775495322713b9973"
+    },
+    {
+      "path": "src/websec_lab/templates/partner/base.html",
+      "bytes": 1051,
+      "sha256": "cd5e1cf7dbc3955af55477f57a0b1f34516005248ac57ac8c7dc564a38d72842"
+    },
+    {
+      "path": "src/websec_lab/templates/partner/home.html",
+      "bytes": 1363,
+      "sha256": "4e8d073edc25824ebdfa4b68ccd028ad45f5e5ac1535a3562344d5684eeb60ac"
+    },
+    {
+      "path": "src/websec_lab/templates/partner/payment.html",
+      "bytes": 544,
+      "sha256": "0e5a352dec5247ba376be0fe003647ddadae4ce9d926a657e55c3af06d931678"
+    },
+    {
+      "path": "src/websec_lab/templates/partner/wallet.html",
+      "bytes": 1914,
+      "sha256": "7dd4840dfbc33fab7d32801b0a939d1cc31a52858749e99feb64465211859bc9"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/_form_errors.html",
+      "bytes": 145,
+      "sha256": "0d6aa3b39d807325502c38d91b5950a969c19e49e1d0409b9d337fb08c070db0"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/audit_log.html",
+      "bytes": 707,
+      "sha256": "bcfc893e71b3f0a2898adfb15a662a34aff99d82a8230ce9e1c23215c1d93cb0"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/authorizations.html",
+      "bytes": 1269,
+      "sha256": "e00aeade3a2e65480585b4c53b17eab4ddcd1a8d2473e93e5ad5abbff1c176c0"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/base.html",
+      "bytes": 2643,
+      "sha256": "e7537c1b05501efc5f058b2dad4615f8eb2cc7a162a86f495a9ade868c867752"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/cookie_probe.html",
+      "bytes": 360,
+      "sha256": "273a74f2aeeb8201ae78633b1e2f8da567de2d2cc76ba5199196a0be7e0b6426"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/dashboard.html",
+      "bytes": 2355,
+      "sha256": "9cedbdedbd416319f491b693860da587725ee2e1892f482cef534ef90325546c"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/delete_data.html",
+      "bytes": 722,
+      "sha256": "c9c0a64dc759a12a8b576cbdbfd6ed560205e5be0879d65cfd2e9e65ce58e2e0"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/embed_profile_card.html",
+      "bytes": 2699,
+      "sha256": "6388f537bab3c186f5e95d1a28f747d641dae0c02d073228a4669c9aeaff65a5"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/lab_quick_grant.html",
+      "bytes": 3451,
+      "sha256": "b111b3af6f7bb57eab760f419f7d51b29e4fabfcbe624e863a08f81a28a497cb"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/lab_quick_transfer.html",
+      "bytes": 3723,
+      "sha256": "f9f147b6f2c5e52a3a13e6445c30f0beed6e724dc40bdb2a63888c50d8702d96"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/lab_reauth.html",
+      "bytes": 1944,
+      "sha256": "4c9381ffe6499a96267447967e137b01482c22a7ebf751843a2781421b8baff4"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/landing.html",
+      "bytes": 748,
+      "sha256": "445b2cfd20c9a6e36b83254b1b0180405dd55a682c4f53005a262fac3587d45b"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/login.html",
+      "bytes": 893,
+      "sha256": "0d15e1d007a2c6fa8d73b8e5af4d1f000f14d689df43203d1f6faa47710a9515"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/profile.html",
+      "bytes": 622,
+      "sha256": "2d912a018b56a56bb1c116fe3969532979bbeaddeef3cb4b99bffd6f8432bf6e"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/transfer.html",
+      "bytes": 1090,
+      "sha256": "3b4c96100550a160ecc467ab8707ee88537282eac8a83e07defa8a9fbc7256eb"
+    },
+    {
+      "path": "src/websec_lab/templates/victim/transfers.html",
+      "bytes": 1195,
+      "sha256": "7399e0d4ae21b97eeb2206e61fc54f18664c356f1230a847bc0ce834255d6282"
+    },
+    {
+      "path": "src/websec_lab/transport.py",
+      "bytes": 2813,
+      "sha256": "55598c9278ab4867802339ddb2f0916b61dbfaf023b9aecf973be63e3288221e"
+    },
+    {
+      "path": "src/websec_lab/victim/__init__.py",
+      "bytes": 7645,
+      "sha256": "a2bfb383b22212faf9df458c4ab0fcc043861fcce5f239d4bba0da70cbfb2bf2"
+    },
+    {
+      "path": "src/websec_lab/victim/cookie_probe.py",
+      "bytes": 969,
+      "sha256": "c2dbc0497718b01acb132eca76d2184995a28080745063d3a78ad56202404e81"
+    },
+    {
+      "path": "src/websec_lab/victim/embed_routes.py",
+      "bytes": 1689,
+      "sha256": "0d7539e6967c745503a5576e860cd436ca25002650db30498d77068349b28d33"
+    },
+    {
+      "path": "src/websec_lab/victim/forms.py",
+      "bytes": 2547,
+      "sha256": "c4e50d65767e58be3fa5a70e2bb41adfd5588b662a42f7751460b12cde9e4d1c"
+    },
+    {
+      "path": "src/websec_lab/victim/lab_routes.py",
+      "bytes": 11978,
+      "sha256": "32363fdce3dc886ff56ee3dcb94df31f2ea96b16566c96bc14be92731267ddac"
+    },
+    {
+      "path": "src/websec_lab/victim/models.py",
+      "bytes": 5039,
+      "sha256": "df7ef1878a21c9dba8f21476115e9218be80d9af547b8e745d365dba8d21484b"
+    },
+    {
+      "path": "src/websec_lab/victim/routes.py",
+      "bytes": 9667,
+      "sha256": "4e4b7c0da620302ec1c6c445586666f7e0529ab7ca6299b2ca7d9854613e9cc2"
+    },
+    {
+      "path": "src/websec_lab/victim/services.py",
+      "bytes": 5915,
+      "sha256": "15ea3daee1f224620199d52ed6c63f5ce837d1309b9495fed7e621957e578bd8"
+    },
+    {
+      "path": "src/websec_lab/victim/telemetry.py",
+      "bytes": 6714,
+      "sha256": "d487e804c0d42b70d6dac5777ae6d9ad05fce74a292ce188d8f601e37cf1f1db"
+    },
+    {
+      "path": "src/websec_lab/victim/test_api.py",
+      "bytes": 6666,
+      "sha256": "e65b2eca02fc2ba61448d3a863568fc5d259716552e2b5ec16657a76b07eb85b"
+    },
+    {
+      "path": "src/websec_lab/web.py",
+      "bytes": 2200,
+      "sha256": "e78777aa075760282db15d86e7de61e1b3cf3f8753000aafd07f8e7c6ed638b4"
+    },
+    {
+      "path": "tests/conftest.py",
+      "bytes": 2690,
+      "sha256": "6e0bb490a73ba16b83f64fde2018451f274055902279f84284dc74269075f05d"
+    },
+    {
+      "path": "tests/corpus/policy_corpus.yaml",
+      "bytes": 6068,
+      "sha256": "bf9594419449dc16471e86d655bc5edf67f5400b6535a1150baac7951227ce94"
+    },
+    {
+      "path": "tests/test_attacker_demo.py",
+      "bytes": 6903,
+      "sha256": "d04f4a5eb1af4f9c88028ecf0a388b030b2685a96e94c6d559193515899b1227"
+    },
+    {
+      "path": "tests/test_attacker_routes.py",
+      "bytes": 7989,
+      "sha256": "9158e11691765a1ab5fe46b04f99ffc394d7f3fd2036f5c178263b58c411cbb0"
+    },
+    {
+      "path": "tests/test_attacker_scenarios.py",
+      "bytes": 7462,
+      "sha256": "0c52ed5320fda9d538780284f768f74dd755973473147892891a670eb831a578"
+    },
+    {
+      "path": "tests/test_audit_regressions_e2e.py",
+      "bytes": 6566,
+      "sha256": "50bd14316a0bed8e58b8b5ca9f5509150779eeed6285afbf2e17d3c58f52123f"
+    },
+    {
+      "path": "tests/test_audit_round1.py",
+      "bytes": 12309,
+      "sha256": "fd7bb499ae6407126a67eb45676ebd86b9766410f555c465460ea42ee15e5dc1"
+    },
+    {
+      "path": "tests/test_audit_round2.py",
+      "bytes": 10636,
+      "sha256": "6892f2cde27c75afa7eb77e9ae0e1db64e9b4a4343df9cc46ea90ca383be3f20"
+    },
+    {
+      "path": "tests/test_audit_round3.py",
+      "bytes": 5955,
+      "sha256": "6d6b778b54c696811d66ca0ed517282b969d377677ba2ff36c9cef8e35927759"
+    },
+    {
+      "path": "tests/test_auditor_corpus.py",
+      "bytes": 3117,
+      "sha256": "82ce29e2894b68ffcdcb143a29be8bcc5f5586e6c3078cf73589f9f0125824aa"
+    },
+    {
+      "path": "tests/test_auditor_service.py",
+      "bytes": 5922,
+      "sha256": "02bcba3294c3c58f6f2ba406209be1ccccc17f6853c8599397e7e66c97981460"
+    },
+    {
+      "path": "tests/test_auditor_units.py",
+      "bytes": 9383,
+      "sha256": "89b3af2a64295bb2e946081623fa0ca584c361dbe0409ad5ba9a662bfdf5177b"
+    },
+    {
+      "path": "tests/test_browser.py",
+      "bytes": 1493,
+      "sha256": "0aa46c1ea2bc02599f9374feeae8eec902a84b17ccc0bfa58f97b48a19cc8885"
+    },
+    {
+      "path": "tests/test_cli.py",
+      "bytes": 3161,
+      "sha256": "9084e3037642c5c904ec7e9509d9a01ca98fb271a1616d41bdb294d9ce65c216"
+    },
+    {
+      "path": "tests/test_combined_report.py",
+      "bytes": 8986,
+      "sha256": "4d62be2b74f42cfdaba788e29011d280f42ffa62d00b85cff109f01146cea885"
+    },
+    {
+      "path": "tests/test_config.py",
+      "bytes": 1888,
+      "sha256": "a1d7abf4d115a1c4e4c114ff8ee22ac24530fabd6f5594a4c9cd436060b56354"
+    },
+    {
+      "path": "tests/test_defense_business.py",
+      "bytes": 8950,
+      "sha256": "ab1e18a7c55f79f5b7691c6322933eb647fc9ab31479efd65fa4564aeec6f667"
+    },
+    {
+      "path": "tests/test_defense_cookies.py",
+      "bytes": 1446,
+      "sha256": "0eb85e9c9089dd91f2f9310184960df5beed9b9764c0d4cae76a944dc50c23d3"
+    },
+    {
+      "path": "tests/test_defense_headers.py",
+      "bytes": 4057,
+      "sha256": "4329e17fe68668bbbb2ec13615c05a884e8fa0d5c8ffc05f9d5e33ec530cdfe2"
+    },
+    {
+      "path": "tests/test_defense_hotswap.py",
+      "bytes": 4969,
+      "sha256": "f4ed6746bc2d69ea836bb99b2e98f68407c2a47e611d6ed048234f8ffd46b8e5"
+    },
+    {
+      "path": "tests/test_defense_profiles.py",
+      "bytes": 7402,
+      "sha256": "4e26db4d55bca08970e72fbf90f5c660e7d1e9ba27b02ad78d956c0b46d7a573"
+    },
+    {
+      "path": "tests/test_dynamic_audit_e2e.py",
+      "bytes": 6274,
+      "sha256": "365d05980c060e0bc4a9a51720f9f5f3610604e196f9f5121de5e38cb38a3522"
+    },
+    {
+      "path": "tests/test_dynamic_units.py",
+      "bytes": 7798,
+      "sha256": "faff9c5f53f3e45abbd141d38d98a4b2f7bdf4e7caefcf867c605bd73f63eb98"
+    },
+    {
+      "path": "tests/test_experiments.py",
+      "bytes": 7736,
+      "sha256": "5122b02f9dbd5290409a1d95d61592231758852d5597cc39980ecac44f9eb27c"
+    },
+    {
+      "path": "tests/test_https_lab.py",
+      "bytes": 6248,
+      "sha256": "7340c194f2e78a74c7fce11a306d02a177ab14e28891b711123bb01b4eee3754"
+    },
+    {
+      "path": "tests/test_partner_embed.py",
+      "bytes": 3418,
+      "sha256": "9d8cccc474cae8288201124d952f231f4b4dee26685a8db86142c3ff062f8333"
+    },
+    {
+      "path": "tests/test_portable.py",
+      "bytes": 1237,
+      "sha256": "c45e6564ae725d9f6efd8c881b51c4648bb9b79181649fd73c592e9e9492dda7"
+    },
+    {
+      "path": "tests/test_services.py",
+      "bytes": 1789,
+      "sha256": "39b6e024ef565a01d332992f4d552b1561468fdb080078096abad86f65cdf787"
+    },
+    {
+      "path": "tests/test_telemetry.py",
+      "bytes": 4059,
+      "sha256": "b001e614f413fa9d1697cfe5482333c08e4fe0b48f26bf60b1508805874d3711"
+    },
+    {
+      "path": "tests/test_victim_lab_routes.py",
+      "bytes": 6130,
+      "sha256": "ce2280f372a348e74ddf9ceef77d5a9fc0e07d9a5799df7bb1f3a126ca3eccee"
+    },
+    {
+      "path": "tests/test_victim_models.py",
+      "bytes": 3786,
+      "sha256": "a1b750ba71777f9cd3be970ad0629036c1d42922263e48244b09d649d40f936b"
+    },
+    {
+      "path": "tests/test_victim_routes.py",
+      "bytes": 5460,
+      "sha256": "059cdf5bfbb8d08bceac5f55c725d9e37df52174a123ee4e3f9fdbc5f2a2e68d"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.md",
+      "bytes": 1719,
+      "sha256": "629b5567adcb7be657ff3147c3b03b13d0b86263d2ad4a96759b9c872489ec9d"
+    },
+    {
+      "path": "tools/build_handoff.py",
+      "bytes": 15881,
+      "sha256": "dd802d01e95fb604a532ab00fa9c51ee19568502d4e002bc447b0e596ad2f592"
+    },
+    {
+      "path": "tools/build_presentation.mjs",
+      "bytes": 17157,
+      "sha256": "6060c0dc707d1a002641ce7c6a92d90631a3071eb4e030e0a3479782e3d532b1"
+    },
+    {
+      "path": "tools/create_release.py",
+      "bytes": 4366,
+      "sha256": "e76d2257a60eaed7812805d65a579fc5ccda611eeda727ddf793c1631d411c7d"
+    },
+    {
+      "path": "tools/lock_dependencies.py",
+      "bytes": 1771,
+      "sha256": "b3fcbfa25378fee3b4f38d4679637cc06f0371af6b8f4b453919576f24a8b740"
+    },
+    {
+      "path": "tools/make_portable.py",
+      "bytes": 2898,
+      "sha256": "72212894a98764524557cbcd148c48ce781073b9b4f9a6b1beb9bc764869550b"
+    },
+    {
+      "path": "tools/prepare_linux_vm.py",
+      "bytes": 3331,
+      "sha256": "8285f19dc68a9d106366f785ac90a4835e838ee22f9d8cf8b00bde416b29b173"
+    },
+    {
+      "path": "tools/render_final_presentation.mjs",
+      "bytes": 945,
+      "sha256": "a963e945662aee6de7182c0dbb905852ddbd4f47fcaa987918f0faa1ed62c388"
+    },
+    {
+      "path": "tools/source_archive.py",
+      "bytes": 1514,
+      "sha256": "8384c4c63636c1351f868a496e8a94a4bcab99475efcd20da403753f7bd65499"
+    },
+    {
+      "path": "tools/update_final_status.py",
+      "bytes": 15940,
+      "sha256": "cb62a442aec4d7861c2f2d5144698a2cee3c195e4d8837e29353a6fa1f45a3c6"
+    }
+  ]
+}

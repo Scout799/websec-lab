@@ -55,12 +55,14 @@ class CombinedReport:
     overall: dict[str, object] = field(default_factory=dict)
     evidence: dict[str, str] = field(default_factory=dict)  # name -> path
     signals: dict[str, object] = field(default_factory=dict)
+    run_conditions: dict[str, object] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, object]:
         return {
             "run_id": self.run_id,
             "target_url": self.target_url,
             "created_at": self.created_at,
+            "run_conditions": dict(self.run_conditions),
             "static": self.static,
             "probe_static": self.probe_static,
             "dynamic": self.dynamic,
@@ -231,12 +233,40 @@ def run_combined_audit(
         if errors
         else _overall_verdict(probe_verdict, dynamic_verdict, click_triggered)
     )
+    session_status = None
+    if dynamic_result is not None:
+        session_status = dynamic_result.session_status
+        if dynamic_result.probe_unavailable_reason:
+            session_status = "unconfirmed"
     report.overall = {
         "verdict": verdict,
         "label": VERDICT_LABELS[verdict],
         "static_risk": static_result.risk,
         "clickjacking_triggered": click_triggered,
+        "session_status": session_status,
         "scope": "仅针对报告中的实际来源、浏览器及本次测试操作，不代表所有攻击均已排除",
+    }
+    # Round-1 §1: the report header carries the complete run conditions.
+    report.run_conditions = {
+        "target_url": target_url,
+        "final_url": (
+            dynamic_result.final_url if dynamic_result is not None else fetched.final_url
+        ),
+        "requested_ancestor": ancestors[0] if ancestors else None,
+        "actual_probe_origin": probe_origin,
+        "source_matches_request": (
+            None
+            if probe_origin is None or not ancestors
+            else parse_origin(probe_origin) == parse_origin(ancestors[0])
+        ),
+        "browser": dict(dynamic_result.browser) if dynamic_result is not None else None,
+        "viewport": dict(dynamic_result.viewport) if dynamic_result is not None else None,
+        "account": login.username if login is not None else None,
+        "defense_before": dynamic_result.defense_before if dynamic_result is not None else None,
+        "defense_after": dynamic_result.defense_after if dynamic_result is not None else None,
+        "probe_unavailable_reason": (
+            dynamic_result.probe_unavailable_reason if dynamic_result is not None else None
+        ),
     }
 
     if dynamic_result is not None and dynamic_result.evidence_dir:
@@ -252,8 +282,11 @@ def run_combined_audit(
             if candidate.exists():
                 report.evidence[name] = str(candidate)
 
+    # Round-3 §2: dual-channel collection state, four distinct values.
     marker = parse_qs(urlsplit(target_url).query).get("lab_run", [""])[0]
-    if marker and state_check is not None:
+    if not marker or state_check is None:
+        report.signals = {"collection_status": "not_collected"}
+    else:
         try:
             response = local_get(
                 f"{state_check.victim_origin}/telemetry/runs/{marker}",
@@ -261,9 +294,17 @@ def run_combined_audit(
                 timeout=5,
             )
             response.raise_for_status()
-            report.signals = response.json()
+            payload = response.json()
+            payload["collection_status"] = (
+                "collected" if payload.get("event_count") else "collected_empty"
+            )
+            payload["run_marker"] = marker
+            report.signals = payload
         except Exception as exc:
-            report.signals = {"error": str(exc)}
+            report.signals = {
+                "collection_status": "failed",
+                "error": str(exc)[:300],
+            }
     return report
 
 
@@ -298,6 +339,93 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
         risk = overall["static_risk"]
         lines.append(f"- 静态风险评分：**{risk.get('score')}（{risk.get('grade')}）**")
     lines.append("")
+
+    conditions = report.run_conditions
+    if conditions:
+        lines.append("## 本次运行条件")
+        lines.append("")
+        lines.append(f"- 目标 URL：`{conditions.get('target_url')}`")
+        lines.append(f"- 实际最终 URL：`{conditions.get('final_url') or '—'}`")
+        lines.append(f"- 请求嵌入来源：`{conditions.get('requested_ancestor') or '—'}`")
+        lines.append(f"- 实际测试来源：`{conditions.get('actual_probe_origin') or '—'}`")
+        match = conditions.get("source_matches_request")
+        if match is None:
+            lines.append("- 来源一致：—（未指定来源，由审计器提供探针）")
+        elif match:
+            lines.append("- 来源一致：✅ 一致")
+        else:
+            lines.append("- 来源一致：❌ 不一致")
+        if conditions.get("probe_unavailable_reason"):
+            lines.append(f"- 来源未完成验证：{conditions['probe_unavailable_reason']}")
+        if conditions.get("browser"):
+            browser = conditions["browser"]
+            lines.append(
+                f"- 浏览器：{browser.get('name')} {browser.get('version') or ''}"
+                f"（{browser.get('engine')}）"
+            )
+        if conditions.get("viewport"):
+            viewport = conditions["viewport"]
+            lines.append(
+                f"- 视口：{viewport.get('profile')}"
+                f"（{viewport.get('width')}×{viewport.get('height')}）"
+            )
+        if conditions.get("account"):
+            lines.append(f"- 测试账号：{conditions['account']}")
+        if conditions.get("defense_before"):
+            lines.append(
+                f"- 防御配置：开始 {conditions.get('defense_before')}"
+                f" → 结束 {conditions.get('defense_after')}"
+            )
+        lines.append("")
+
+    lines.append("## 三类结果")
+    lines.append("")
+    session_status = overall.get("session_status")
+    session_label = {
+        "logged_in": "已登录",
+        "login_failed": "登录失败",
+        "login_page_embedded": "嵌入显示登录页（未获得会话）",
+        "unconfirmed": "无法确认",
+        "not_attempted": "未执行",
+    }.get(str(session_status), "未知")
+    click_payload = dynamic.get("clickjacking") or {}
+    triggered = click_payload.get("sensitive_action_triggered")
+    business_label = (
+        "触发"
+        if triggered
+        else (
+            "未触发"
+            if triggered is False
+            else "未知（已点击）" if click_payload.get("clicked") else "未执行"
+        )
+    )
+    lines.append("| 嵌入（静态） | 嵌入（动态） | 会话 | 业务验证 |")
+    lines.append("|---|---|---|---|")
+    lines.append(
+        f"| {consistency.get('static_framing') or '—'} "
+        f"| {consistency.get('dynamic_framing') or '—'} "
+        f"| {session_label} | {business_label} |"
+    )
+    lines.append("")
+    delta = click_payload.get("business_delta")
+    if delta:
+        lines.append("### 业务状态变化（本次验证窗口）")
+        lines.append("")
+        lines.append(f"- {delta.get('note', '')}")
+        lines.append(f"- 余额变化：{delta.get('balance_delta_cents')} 分")
+        for item in delta.get("new_transfers") or []:
+            lines.append(
+                f"- 新增转账：记录 #{item.get('id')} · "
+                f"{(item.get('amount_cents') or 0) / 100:.2f} 元 → {item.get('recipient')}"
+            )
+        for item in delta.get("new_grants") or []:
+            grant_line = (
+                f"- 新增授权：记录 #{item.get('id')} · "
+                f"{item.get('client_name')} · {item.get('scope')}"
+            )
+            lines.append(grant_line)
+        lines.append("- 归因依据：仅统计本次点击前后快照之间新增/移除的记录 ID。")
+        lines.append("")
 
     lines.append("## 静态 / 动态一致性")
     lines.append("")

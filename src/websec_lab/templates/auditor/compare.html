@@ -1,0 +1,24 @@
+{% extends "audit_base.html" %}
+{% block title %}配置前后对照 · WebSec{% endblock %}
+{% block content %}
+<main class="shell">
+  <p class="eyebrow">Auditor · Round 3</p>
+  <h1>配置前后对照</h1>
+  <p class="purpose">
+    同一目标、账号和浏览器在两种防御配置下的报告并排对比。
+    原始报告：<code>{{ before_id }}</code>（前）/ <code>{{ after_id }}</code>（后）。
+  </p>
+  <section class="card">
+    <table>
+      <tr><th>对照项</th><th>前（{{ comparison.before.defense }}）</th><th>后（{{ comparison.after.defense }}）</th></tr>
+      {% for row in comparison.rows %}
+      <tr><td><b>{{ row.item }}</b></td><td>{{ row.before }}</td><td>{{ row.after }}</td></tr>
+      {% endfor %}
+    </table>
+    <p class="muted">
+      {% if comparison.differences %}变化项：{{ comparison.differences | join('、') }}{% else %}两项配置在所有对照项上完全一致。{% endif %}
+    </p>
+    <p class="muted">摘要已保存：<code>{{ summary_path }}</code></p>
+  </section>
+</main>
+{% endblock %}

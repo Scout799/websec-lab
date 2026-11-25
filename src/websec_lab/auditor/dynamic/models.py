@@ -38,6 +38,32 @@ class FrameCheckResult:
 
 
 @dataclass(slots=True)
+class BusinessDelta:
+    """Record-level business attribution for one verification window.
+
+    Compares full records (not just counters) so unrelated concurrent
+    activity can be told apart from changes caused by this audit.
+    """
+
+    balance_delta_cents: int | None = None
+    new_transfers: list[dict[str, object]] = field(default_factory=list)
+    new_grants: list[dict[str, object]] = field(default_factory=list)
+    removed_grant_ids: list[int] = field(default_factory=list)
+    changed: bool | None = None
+    note: str = ""
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "balance_delta_cents": self.balance_delta_cents,
+            "new_transfers": list(self.new_transfers),
+            "new_grants": list(self.new_grants),
+            "removed_grant_ids": list(self.removed_grant_ids),
+            "changed": self.changed,
+            "note": self.note,
+        }
+
+
+@dataclass(slots=True)
 class ClickjackingResult:
     """Outcome of a coordinate click against the overlay harness."""
 
@@ -46,6 +72,7 @@ class ClickjackingResult:
     sensitive_action_triggered: bool | None
     state_before: dict[str, object] | None = None
     state_after: dict[str, object] | None = None
+    business_delta: BusinessDelta | None = None
     screenshot_before: str | None = None
     screenshot_after: str | None = None
     note: str = ""
@@ -57,6 +84,7 @@ class ClickjackingResult:
             "sensitive_action_triggered": self.sensitive_action_triggered,
             "state_before": self.state_before,
             "state_after": self.state_after,
+            "business_delta": self.business_delta.as_dict() if self.business_delta else None,
             "screenshot_before": self.screenshot_before,
             "screenshot_after": self.screenshot_after,
             "note": self.note,
@@ -88,7 +116,19 @@ class DynamicAuditResult:
     run_id: str
     target_url: str
     final_url: str | None = None
+    final_url_stage: str | None = None
     probe_origin: str | None = None
+    requested_probe_origin: str | None = None
+    probe_origin_match: bool | None = None
+    probe_unavailable_reason: str | None = None
+    # Embed / session / business outcomes kept separate (round-1 plan §3).
+    session_status: str = (
+        "not_attempted"  # logged_in|login_failed|login_page_embedded|unconfirmed|not_attempted
+    )
+    session_evidence: dict[str, object] = field(default_factory=dict)
+    defense_before: str | None = None
+    defense_after: str | None = None
+    defense_changed_during_run: bool | None = None
     started_at: str = field(default_factory=_utc_now_iso)
     finished_at: str | None = None
     browser: dict[str, object] = field(default_factory=dict)
@@ -103,6 +143,7 @@ class DynamicAuditResult:
     evidence_files: list[str] = field(default_factory=list)
     console_count: int = 0
     network_count: int = 0
+    network_truncated: bool = False
     csp_violations: list[str] = field(default_factory=list)
     page_errors: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -117,6 +158,7 @@ class DynamicAuditResult:
         return {
             "framing_verdict": self.framing.verdict if self.framing else None,
             "framing_blocked_by": self.framing.blocked_by if self.framing else [],
+            "session_status": self.session_status,
             "clickjacking_triggered": (
                 self.clickjacking.sensitive_action_triggered if self.clickjacking else None
             ),
@@ -128,7 +170,16 @@ class DynamicAuditResult:
             "run_id": self.run_id,
             "target_url": self.target_url,
             "final_url": self.final_url,
+            "final_url_stage": self.final_url_stage,
             "probe_origin": self.probe_origin,
+            "requested_probe_origin": self.requested_probe_origin,
+            "probe_origin_match": self.probe_origin_match,
+            "probe_unavailable_reason": self.probe_unavailable_reason,
+            "session_status": self.session_status,
+            "session_evidence": dict(self.session_evidence),
+            "defense_before": self.defense_before,
+            "defense_after": self.defense_after,
+            "defense_changed_during_run": self.defense_changed_during_run,
             "started_at": self.started_at,
             "finished_at": self.finished_at,
             "browser": dict(self.browser),
@@ -142,6 +193,7 @@ class DynamicAuditResult:
             "evidence_files": list(self.evidence_files),
             "console_count": self.console_count,
             "network_count": self.network_count,
+            "network_truncated": self.network_truncated,
             "csp_violations": list(self.csp_violations),
             "page_errors": list(self.page_errors),
             "errors": list(self.errors),

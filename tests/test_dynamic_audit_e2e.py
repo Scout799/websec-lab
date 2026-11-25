@@ -92,8 +92,11 @@ def test_full_dynamic_audit(
         assert result.clickjacking.clicked is True
         assert result.clickjacking.sensitive_action_triggered is expected_triggered
         if expected_triggered:
-            assert result.clickjacking.state_after["transfers"] == 1
-            assert result.clickjacking.state_before["transfers"] == 0
+            # Round-1: state snapshots hold full records, not counters.
+            assert result.clickjacking.state_before["transfers"] == []
+            assert len(result.clickjacking.state_after["transfers"]) == 1
+            assert result.clickjacking.business_delta is not None
+            assert result.clickjacking.business_delta.changed is True
 
         # Evidence persisted (T0711/T0715/T0716).
         evidence_dir = Path(result.evidence_dir)

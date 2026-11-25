@@ -34,7 +34,7 @@ def digest(path):
 def main():
     acceptance = json.loads((ROOT / "artifacts/finalization/acceptance.json").read_text())
     assert acceptance["passed"]
-    files = set(source_files())
+    files = {f for f in source_files() if f.is_file()}
     for name in DATASETS:
         files.update(p for p in (ROOT / name).rglob("*") if p.is_file())
     files.update(p for p in OUT.rglob("*") if p.is_file())
@@ -80,7 +80,7 @@ def main():
     )
     stage = ROOT / ".websec-local/release-stage"
     stage.mkdir(parents=True, exist_ok=True)
-    candidate = stage / "WebSec-1.0.0.zip"
+    candidate = stage / "WebSec-1.1.0.zip"
     with zipfile.ZipFile(
         candidate, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
     ) as package:
@@ -92,7 +92,7 @@ def main():
         for record in records:
             assert hashlib.sha256(package.read(record["path"])).hexdigest() == record["sha256"]
         assert not any(".websec-local" in n or n.endswith(".key") for n in package.namelist())
-    target = OUT / "发布/WebSec-1.0.0.zip"
+    target = OUT / "发布/WebSec-1.1.0.zip"
     target.parent.mkdir(exist_ok=True)
     if target.exists():
         raise FileExistsError(

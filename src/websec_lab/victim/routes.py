@@ -74,11 +74,7 @@ def _safe_login_next() -> str | None:
     host = (parts.hostname or "").lower()
     if not host:
         return candidate if candidate.startswith("/") else None
-    is_local = (
-        host in ("127.0.0.1", "localhost", "::1")
-        or host.endswith(".test")
-        or host == "test"
-    )
+    is_local = host in ("127.0.0.1", "localhost", "::1") or host.endswith(".test") or host == "test"
     return candidate if is_local else None
 
 

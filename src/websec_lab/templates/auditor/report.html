@@ -27,8 +27,8 @@
       .verdict.embeddable { background: #fdf6e7; color: var(--warn); }
       .verdict.inconclusive { background: var(--chip); color: var(--muted); border-color: var(--line); }
 
-      .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 16px 0; }
-      @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+      @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
       .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
               padding: 14px 16px; }
       .stat .k { font-size: 12px; color: var(--muted); }
@@ -75,22 +75,63 @@
         </span>
       </header>
 
+      {% if report.run_conditions %}
+      <section class="card">
+        <h2>本次运行条件</h2>
+        <table>
+          <tr><th style="width:160px">目标 URL</th><td><code>{{ report.run_conditions.target_url }}</code></td></tr>
+          <tr><th>实际最终 URL</th><td><code>{{ report.run_conditions.final_url or '—' }}</code></td></tr>
+          <tr><th>请求嵌入来源</th><td><code>{{ report.run_conditions.requested_ancestor or '—' }}</code></td></tr>
+          <tr><th>实际测试来源</th><td><code>{{ report.run_conditions.actual_probe_origin or '—' }}</code></td></tr>
+          <tr>
+            <th>来源一致</th>
+            <td>{% if report.run_conditions.source_matches_request is none %}—（未指定来源，由审计器提供探针）{% elif report.run_conditions.source_matches_request %}✅ 一致{% else %}❌ 不一致{% endif %}</td>
+          </tr>
+          {% if report.run_conditions.probe_unavailable_reason %}
+          <tr><th>来源未完成验证</th><td class="muted">{{ report.run_conditions.probe_unavailable_reason }}</td></tr>
+          {% endif %}
+          {% if report.run_conditions.browser %}
+          <tr><th>浏览器</th><td>{{ report.run_conditions.browser.get('name') }} {{ report.run_conditions.browser.get('version') or '' }} · {{ report.run_conditions.browser.get('engine') }}</td></tr>
+          {% endif %}
+          {% if report.run_conditions.viewport %}
+          <tr><th>视口</th><td>{{ report.run_conditions.viewport.get('profile') }} · {{ report.run_conditions.viewport.get('width') }}×{{ report.run_conditions.viewport.get('height') }}</td></tr>
+          {% endif %}
+          {% if report.run_conditions.account %}
+          <tr><th>测试账号</th><td>{{ report.run_conditions.account }}</td></tr>
+          {% endif %}
+          {% if report.run_conditions.defense_before %}
+          <tr>
+            <th>防御配置</th>
+            <td>开始时：{{ report.run_conditions.defense_before }}{% if report.run_conditions.defense_after %} · 结束时：{{ report.run_conditions.defense_after }}{% endif %}
+            {% if report.run_conditions.defense_before != report.run_conditions.defense_after %} ⚠️ 运行期间发生变化{% endif %}</td>
+          </tr>
+          {% endif %}
+        </table>
+      </section>
+      {% endif %}
+
       <div class="grid">
         <div class="stat">
-          <div class="k">静态判定（响应头）</div>
+          <div class="k">嵌入结果（响应头）</div>
           <div class="v {{ 'bad' if consistency.get('static_framing') == 'allowed' else 'ok' if consistency.get('static_framing') == 'blocked' else '' }}">
             {{ consistency.get('static_framing') or '—' }}</div>
         </div>
         <div class="stat">
-          <div class="k">动态判定（真实浏览器）</div>
+          <div class="k">嵌入结果（真实浏览器）</div>
           <div class="v {{ 'bad' if consistency.get('dynamic_framing') == 'allowed' else 'ok' if consistency.get('dynamic_framing') == 'blocked' else '' }}">
             {{ consistency.get('dynamic_framing') or '—' }}</div>
         </div>
         <div class="stat">
-          <div class="k">诱导点击触发敏感操作</div>
+          <div class="k">会话状态</div>
+          {% set session_status = overall.get('session_status') %}
+          <div class="v {{ 'ok' if session_status == 'logged_in' else 'warn' if session_status in ('login_page_embedded', 'unconfirmed') else '' }}">
+            {% if session_status == 'logged_in' %}已登录{% elif session_status == 'login_failed' %}登录失败{% elif session_status == 'login_page_embedded' %}嵌入显示登录页{% elif session_status == 'unconfirmed' %}无法确认{% elif session_status == 'not_attempted' %}未执行{% else %}未知{% endif %}</div>
+        </div>
+        <div class="stat">
+          <div class="k">业务验证</div>
           {% set triggered = (dynamic.get('clickjacking') or {}).get('sensitive_action_triggered') %}
           <div class="v {{ 'bad' if triggered else 'ok' if triggered is sameas false else '' }}">
-            {% if triggered %}是 ⚠️{% elif triggered is sameas false %}否{% else %}未执行{% endif %}</div>
+            {% if triggered %}触发 ⚠️{% elif triggered is sameas false %}未触发{% elif (dynamic.get('clickjacking') or {}).get('clicked') %}未知（已点击）{% else %}未执行{% endif %}</div>
         </div>
       </div>
 
@@ -179,6 +220,33 @@
           <figcaption>编号与上表一致：红框标出的是可被诱导点击的元素位置</figcaption>
         </figure>
         {% endif %}
+      </section>
+      {% endif %}
+
+      {% set business_delta = (dynamic.get('clickjacking') or {}).get('business_delta') %}
+      {% if business_delta %}
+      <section class="card">
+        <h2>业务状态变化（本次验证窗口）</h2>
+        <p class="muted">{{ business_delta.get('note', '') }}</p>
+        <table>
+          <tr><th style="width:160px">余额变化</th><td>{{ (business_delta.get('balance_delta_cents') or 0) / 100 | round(2) }} 元（{{ business_delta.get('balance_delta_cents') or 0 }} 分）</td></tr>
+          {% if business_delta.get('new_transfers') %}
+          <tr><th>新增转账</th><td>
+            {% for item in business_delta.new_transfers %}
+            <div>记录 #{{ item.id }} · {{ item.amount_cents / 100 | round(2) }} 元 → {{ item.recipient }}{% if item.note %} · 备注：{{ item.note }}{% endif %}</div>
+            {% endfor %}</td></tr>
+          {% endif %}
+          {% if business_delta.get('new_grants') %}
+          <tr><th>新增授权</th><td>
+            {% for item in business_delta.new_grants %}
+            <div>记录 #{{ item.id }} · {{ item.client_name }} · {{ item.scope }}</div>
+            {% endfor %}</td></tr>
+          {% endif %}
+          {% if business_delta.get('removed_grant_ids') %}
+          <tr><th>撤销授权</th><td>记录编号：{{ business_delta.removed_grant_ids | join('、') }}</td></tr>
+          {% endif %}
+        </table>
+        <p class="muted">归因依据：仅统计本次点击前后快照之间新增/移除的记录 ID，运行期间无关的手工操作不会计入本次结论。</p>
       </section>
       {% endif %}
 
