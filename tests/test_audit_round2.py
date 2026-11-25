@@ -42,9 +42,16 @@ def _submission(**overrides) -> TaskSubmission:
 def test_submit_creates_queued_task(queue: AuditTaskQueue) -> None:
     task_id, status = queue.submit(_submission(), lambda tid, q: None)
     assert status == "queued"
+    # The worker is async: by the time we read the row it may already be
+    # running or done — both are valid; it must exist and never be failed.
+    for _ in range(100):
+        task = queue.get_task(task_id)
+        if task and task["status"] == "done":
+            break
+        time.sleep(0.05)
     task = queue.get_task(task_id)
     assert task is not None
-    assert task["status"] == "queued"
+    assert task["status"] in {"queued", "running", "done"}
     assert task["target"].endswith("/lab/quick-transfer")
     # Password must never reach the persisted state file.
     assert "alice-lab" not in json.dumps(task)
