@@ -1,13 +1,15 @@
 {% extends "audit_base.html" %}
 {% block title %}审计控制台 · WebSec Clickjacking Lab{% endblock %}
 {% block content %}
-<main class="shell">
-  <p class="eyebrow">Auditor · M6 / M7</p>
-  <h1>审计控制台</h1>
-  <p class="purpose">
-    填目标、点运行：静态策略分析 + 真实浏览器动态验证 + 劫持点定位，
-    结果写成一份自包含 HTML 报告并直接打开。
-  </p>
+<main class="shell audit-workspace">
+  <header class="page-heading console-heading">
+    <div>
+      <p class="page-kicker">工作台</p>
+      <h1>审计控制台</h1>
+      <p class="purpose">检查页面嵌入策略，验证浏览器行为，记录点击前后的账户变化。</p>
+    </div>
+    <a class="console-shortcut" href="/audit/experiments">多组配置对照 <span aria-hidden="true">↗</span></a>
+  </header>
 
   {% if error %}<p class="audit-error">{{ error }}</p>{% endif %}
   {% if last_run %}
@@ -31,11 +33,18 @@
       <a class="task-link" id="task-dl-md" href="#">Markdown</a>
       <a class="task-link" id="task-dl-json" href="#">JSON</a>
     </div>
+    <ul id="task-browser-reports" class="task-report-list"></ul>
   </div>
   {% endif %}
 
   <div class="audit-grid">
   <form method="post" action="{{ url_for('audit_console.audit_run') }}" class="audit-form">
+    <div class="console-panel-head">
+      <h2>新建审计</h2>
+      <span class="profile-badge">当前策略 <code>{{ current_defense }}</code></span>
+    </div>
+    <fieldset class="form-section">
+    <legend>目标与场景</legend>
     <label>
       <span>目标 URL</span>
       <input type="url" name="target" value="{{ default_target }}" required>
@@ -44,22 +53,31 @@
       <span>祖先来源（嵌入方）</span>
       <input type="text" name="ancestor" value="{{ default_ancestor }}">
     </label>
+    <label>
+      <span>验证场景</span>
+      <select name="scenario" class="audit-select">
+        {% set choices = scenario_choices|default({'overlay': {'label': '透明 iframe 覆盖', 'description': '默认坐标点击验证'}}) %}
+        {% for key, choice in choices.items() %}
+        <option value="{{ key }}"{% if selected_scenario|default('overlay') == key %} selected{% endif %}>{{ choice.label }} · {{ choice.description }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <p class="field-help" id="scenario-hint">报告包含所选场景的专项分析、操作过程和原始证据。多步骤场景依次验证授权与转账。</p>
+    </fieldset>
+    <fieldset class="form-section">
+    <legend>运行设置</legend>
     <div class="audit-row">
       <label>
         <span>登录用户名</span>
-        <input type="text" name="username" value="alice" autocomplete="off">
+        <input type="text" name="username" value="{{ default_username | default('alice') }}" autocomplete="off">
       </label>
       <label>
         <span>登录密码</span>
         <input type="password" name="password" value="alice-lab" autocomplete="off">
       </label>
     </div>
-    <label class="audit-check">
-      <input type="checkbox" name="click" checked>
-      <span>包含坐标点击测试（需要受害者站点正在运行）</span>
-    </label>
     <label>
-      <span>运行前切换 victim 防御档（默认保持当前：<code>{{ current_defense }}</code>）</span>
+      <span>防御配置</span>
       <select name="defense" class="audit-select">
         {% for choice in defense_choices %}
         <option value="{{ choice }}"{% if choice == "keep" %} selected{% endif %}>
@@ -69,10 +87,10 @@
       </select>
     </label>
     <label>
-      <span>浏览器（可多选，依次运行；Ctrl/Shift 点选）</span>
+      <span>浏览器 <small>按 Ctrl / Shift 多选，依次运行</small></span>
       <select name="browsers" class="audit-select" multiple size="{{ available_browsers | length }}">
         {% for browser in available_browsers %}
-        <option value="{{ browser.channel }}"{% if browser.channel == "chrome" %} selected{% endif %}>
+        <option value="{{ browser.channel }}"{% if (selected_browsers is defined and browser.channel in selected_browsers) or (selected_browsers is not defined and loop.first) %} selected{% endif %}>
           {{ browser.name }}（{{ browser.channel }}）
         </option>
         {% endfor %}
@@ -81,46 +99,62 @@
     <label>
       <span>视口类型</span>
       <select name="viewport" class="audit-select">
-        <option value="desktop" selected>桌面（1280×720）</option>
-        <option value="mobile">移动（360×640）</option>
+        <option value="desktop"{% if selected_viewport | default('desktop') == 'desktop' %} selected{% endif %}>桌面（1280×900）</option>
+        <option value="mobile"{% if selected_viewport | default('desktop') == 'mobile' %} selected{% endif %}>移动（390×844）</option>
       </select>
     </label>
+    </fieldset>
+    <fieldset class="form-section collection-section">
+    <legend>操作与采集</legend>
     <label class="audit-check">
-      <input type="checkbox" name="signals">
-      <span>启用双通道信号采集（CSP 报告 + 交互启发式；目标 URL 将附带 lab_run 标记）</span>
+      <input type="checkbox" name="click"{% if selected_click|default(true) %} checked{% endif %}>
+      <span>执行场景操作<small>按所选场景执行鼠标、触摸或窗口操作；嵌入探针只检查加载</small></span>
     </label>
-    <button type="submit" class="audit-submit">运行审计</button>
-    <p class="audit-hint">审计器只接受本地目标（loopback 或 *.test），一次运行约 5–10 秒。</p>
+    <label class="audit-check">
+      <input type="checkbox" name="signals"{% if selected_signals|default(false) %} checked{% endif %}>
+      <span>采集 CSP 与交互信号<small>通过 URL 中的 lab_run 标记关联记录</small></span>
+    </label>
+    <label class="audit-check">
+      <input type="checkbox" name="trace"{% if selected_trace|default(false) %} checked{% endif %}>
+      <span>保存调试 Trace<small>原始文件保存在本机；报告提供时间线与截图</small></span>
+    </label>
+    </fieldset>
+    <div class="console-form-footer">
+      <button type="submit" class="audit-submit">运行审计</button>
+      <span>完成后可查看报告或导出结果</span>
+    </div>
   </form>
 
   <aside class="audit-live">
-    <h2>受害者实况 · 实时</h2>
-    <p class="live-sub">
-      账号 <code id="live-username">alice</code> · 每 1.5 秒自动刷新（跟随左侧表单），点位出现在这里 = 攻击真的改变了业务状态
-    </p>
+    <div class="console-panel-head"><h2>实验账户</h2><span class="live-refresh">自动刷新</span></div>
+    <p class="live-sub">账号 <code id="live-username">alice</code></p>
+    <p class="balance-caption">当前余额</p>
     <p class="live-balance" id="live-balance">--</p>
     <p class="live-meta" id="live-meta">加载中…</p>
-    <h3>最近交易</h3>
+    <h3>最近交易 <span>账户累计记录</span></h3>
     <ul class="live-list" id="live-list"></ul>
-    <h3>授权</h3>
+    <h3>应用授权</h3>
     <ul class="live-list" id="live-grants"></ul>
     <p class="live-foot">
       <span id="live-updated">--</span>
-      <a href="http://127.0.0.1:{{ victim_port }}/transfers" target="_blank" rel="noreferrer">打开受害者交易记录 ↗</a>
+      <a href="{{ default_login_origin }}/transfers" target="_blank" rel="noreferrer">交易记录 ↗</a>
     </p>
+    <div class="live-report-note">单次操作的请求、截图与归属记录可在审计报告中查看。</div>
   </aside>
   </div>
 
   {% if recent %}
   <section class="audit-recent">
-    <h2>最近的报告</h2>
+    <div class="console-panel-head"><h2>最近的报告</h2><span class="section-meta">{{ recent|length }} 份记录</span></div>
+    <div class="console-table-scroll">
     <table>
-      <tr><th>运行编号</th><th>目标</th><th>时间</th><th>下载</th></tr>
+      <tr><th>运行编号</th><th>场景</th><th>目标</th><th>时间（UTC）</th><th>下载</th></tr>
       {% for item in recent %}
       <tr>
         <td><a href="{{ url_for('audit_console.audit_report', run_id=item.run_id) }}"><code>{{ item.run_id }}</code></a></td>
+        <td>{{ item.scenario }}</td>
         <td class="muted">{{ item.target }}</td>
-        <td class="muted">{{ item.when }}</td>
+        <td class="muted">{{ (item.when or '')[:19]|replace('T', ' ') }}</td>
         <td class="dl-links">
           <a href="{{ url_for('audit_console.audit_download', run_id=item.run_id, fmt='html') }}">HTML</a>
           <a href="{{ url_for('audit_console.audit_download', run_id=item.run_id, fmt='md') }}">MD</a>
@@ -129,17 +163,59 @@
       </tr>
       {% endfor %}
     </table>
+    </div>
+  </section>
+  <section class="audit-recent">
+    <div class="console-panel-head"><h2>配置前后对照</h2><span class="section-meta">比较两次运行的策略与业务结果</span></div>
+    <form method="post" action="{{ url_for('audit_console.audit_compare') }}" class="audit-row compare-form">
+      <label>对照前报告
+        <select name="before" required>
+          {% for item in recent %}<option value="{{ item.run_id }}">{{ item.run_id }} · {{ item.scenario }} · {{ item.target }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>对照后报告
+        <select name="after" required>
+          {% for item in recent %}<option value="{{ item.run_id }}">{{ item.run_id }} · {{ item.scenario }} · {{ item.target }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="audit-submit">比较报告</button>
+    </form>
   </section>
   {% endif %}
 
-  <nav>
+  <nav class="console-footer" aria-label="服务接口">
     <a href="/api/rules">规则库</a>
-    <a href="/healthz">Health</a>
-    <a href="/readyz">Readiness</a>
+    <a href="/healthz">健康检查</a>
+    <a href="/readyz">就绪检查</a>
   </nav>
 </main>
 
 <script>
+  (function () {
+    const select = document.querySelector('[name="scenario"]');
+    const viewport = document.querySelector('select[name="viewport"]');
+    const click = document.querySelector('[name="click"]');
+    const hint = document.getElementById('scenario-hint');
+    const choices = {{ scenario_choices|default({})|tojson }};
+    let savedClick = click.checked;
+    let wasProbe = false;
+    function describe() {
+      const scenario = select.value;
+      if(scenario === 'probe') {
+        if(!wasProbe)savedClick = click.checked;
+        click.checked = false;click.disabled = true;
+      } else {
+        click.disabled = false;
+        if(wasProbe)click.checked = savedClick;
+      }
+      wasProbe = scenario === 'probe';
+      if(scenario === 'tap')viewport.value = 'mobile';
+      if(scenario === 'cursor' || scenario === 'window')viewport.value = 'desktop';
+      const extra = scenario === 'tap' ? '自动使用移动视口和真实触摸输入。' : scenario === 'cursor' ? '核对假光标位置与真实命中；本场景为界面交互演示。' : scenario === 'window' ? '使用攻击场景服务，观察弹窗关闭和目标窗口的点击顺序。' : '';
+      hint.textContent = (choices[scenario]?.description || '') + extra + '报告中可查看场景专项分析。';
+    }
+    select.addEventListener('change', describe);describe();
+  })();
   (function () {
     "use strict";
     const balanceEl = document.getElementById("live-balance");
@@ -147,209 +223,244 @@
     const listEl = document.getElementById("live-list");
     const grantsEl = document.getElementById("live-grants");
     const updatedEl = document.getElementById("live-updated");
+    const usernameInput = document.querySelector('[name="username"]');
     let lastId = null;
+    let lastUsername = null;
 
     function yuan(cents) {
       return "¥" + (cents / 100).toFixed(2);
     }
 
+    function span(className, text) {
+      const node = document.createElement("span");
+      node.className = className;
+      node.textContent = text;
+      return node;
+    }
+
+    function emptyList(list, text) {
+      const li = document.createElement("li");
+      li.className = "live-item muted";
+      li.textContent = text;
+      list.appendChild(li);
+    }
+
     function render(state) {
       balanceEl.textContent = yuan(state.account.balance_cents);
-      metaEl.textContent =
-        state.transfers.length + " 笔交易 · " + state.grants.length + " 项授权";
-      listEl.innerHTML = "";
-      state.transfers
-        .slice(-6)
-        .reverse()
-        .forEach(function (item) {
-          const li = document.createElement("li");
-          const fresh = lastId !== null && item.id > lastId;
-          li.className = fresh ? "live-item fresh" : "live-item";
-          li.innerHTML =
-            '<span class="live-amount">' + yuan(item.amount_cents) + "</span>" +
-            '<span class="live-to">→ ' + item.recipient + "</span>" +
-            '<span class="live-note">' + (item.note || "") + "</span>";
-          listEl.appendChild(li);
-        });
-      if (!state.transfers.length) {
-        listEl.innerHTML = '<li class="live-item muted">暂无交易</li>';
-      }
-      if (state.transfers.length) {
-        lastId = state.transfers[state.transfers.length - 1].id;
-      }
-      grantsEl.innerHTML = "";
+      metaEl.textContent = state.transfers.length + " 笔交易 · " + state.grants.length + " 项授权";
+      listEl.replaceChildren();
+      state.transfers.slice(-6).reverse().forEach(function (item) {
+        const li = document.createElement("li");
+        li.className = lastId !== null && item.id > lastId ? "live-item fresh" : "live-item";
+        li.append(span("live-amount", yuan(item.amount_cents)),
+          span("live-to", "→ " + item.recipient), span("live-note", item.note || ""));
+        listEl.appendChild(li);
+      });
+      if (!state.transfers.length) emptyList(listEl, "暂无交易");
+      if (state.transfers.length) lastId = Math.max(...state.transfers.map(item => item.id));
+      grantsEl.replaceChildren();
       state.grants.slice(-4).reverse().forEach(function (grant) {
         const li = document.createElement("li");
         li.className = "live-item";
-        li.innerHTML =
-          '<span class="live-note">' + grant.client_name + "</span>" +
-          '<span class="live-to">' + grant.scope + "</span>";
+        li.append(span("live-note", grant.client_name), span("live-to", grant.scope));
         grantsEl.appendChild(li);
       });
-      if (!state.grants.length) {
-        grantsEl.innerHTML = '<li class="live-item muted">暂无授权</li>';
-      }
+      if (!state.grants.length) emptyList(grantsEl, "暂无授权");
       updatedEl.textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
     }
 
     async function poll() {
-      // 账本跟随表单账号（round-1 §4）：改了用户名，面板与查询同步切换
-      const usernameInput = document.querySelector('input[name="username"]');
-      const username = (usernameInput && usernameInput.value.trim()) || "alice";
-      const label = document.getElementById("live-username");
-      if (label) label.textContent = username;
+      const username = (usernameInput.value || "alice").trim().toLowerCase();
+      if (username !== lastUsername) {
+        lastId = null;
+        lastUsername = username;
+      }
+      document.getElementById("live-username").textContent = username;
       try {
         const response = await fetch("/audit/state?username=" + encodeURIComponent(username), { cache: "no-store" });
         if (!response.ok) throw new Error(String(response.status));
-        render(await response.json());
+        if (username === lastUsername) render(await response.json());
       } catch (error) {
-        metaEl.textContent = "无法连接受害者（victim 是否在运行？）";
+        metaEl.textContent = "无法读取该账户（请检查账号和目标服务）";
         balanceEl.textContent = "--";
       }
     }
-
     poll();
     setInterval(poll, 1500);
 
-    // ---- 任务进度轮询（round-2 §2） ----
+    document.querySelector(".audit-form").addEventListener("submit", function () {
+      const button = this.querySelector('[type="submit"]');
+      button.disabled = true;
+      button.textContent = "提交中…";
+    });
+
     const taskPanel = document.getElementById("task-panel");
-    if (taskPanel) {
-      const taskId = taskPanel.dataset.taskId;
-      const phaseEl = document.getElementById("task-phase");
-      const barEl = document.getElementById("task-bar-fill");
-      const detailEl = document.getElementById("task-detail");
-      const linksEl = document.getElementById("task-links");
-      const openEl = document.getElementById("task-open");
-      const dlHtml = document.getElementById("task-dl-html");
-      const dlMd = document.getElementById("task-dl-md");
-      const dlJson = document.getElementById("task-dl-json");
-      const PHASE_STEPS = ["queued", "validate", "defense", "login", "framing",
-        "click", "hijack_points", "report", "done"];
+    if (!taskPanel) return;
+    const taskId = taskPanel.dataset.taskId;
+    const phaseEl = document.getElementById("task-phase");
+    const barEl = document.getElementById("task-bar-fill");
+    const detailEl = document.getElementById("task-detail");
+    const linksEl = document.getElementById("task-links");
+    const reportList = document.getElementById("task-browser-reports");
+    const phases = ["queued", "validate", "defense", "static", "login", "framing", "hijack_points", "click", "report", "done"];
 
-      async function pollTask() {
-        try {
-          const response = await fetch("/audit/task/" + taskId, { cache: "no-store" });
-          if (!response.ok) throw new Error(String(response.status));
-          const task = await response.json();
-          phaseEl.textContent = task.phase_label || task.phase || task.status;
-          const step = PHASE_STEPS.indexOf(task.phase);
-          const progress = Math.max(5, Math.round(((step < 0 ? 0 : step) + 1) / PHASE_STEPS.length * 100));
-          barEl.style.width = progress + "%";
-          barEl.className = "task-bar-fill" + (task.status === "failed" ? " failed" : "");
-          if (task.error) {
-            detailEl.textContent = "失败原因：" + task.error;
-            detailEl.className = "task-detail error";
-          }
-          if (task.status === "done" && task.run_id) {
-            const runId = task.run_id;
-            openEl.href = "/audit/" + runId;
-            dlHtml.href = "/audit/download/" + runId + "/html";
-            dlMd.href = "/audit/download/" + runId + "/md";
-            dlJson.href = "/audit/download/" + runId + "/json";
-            linksEl.hidden = false;
-            clearInterval(taskTimer);
-          }
-          if (task.status === "interrupted") {
-            detailEl.textContent = "任务被中断：" + (task.error || "进程重启");
-            clearInterval(taskTimer);
-          }
-        } catch (error) {
-          phaseEl.textContent = "状态不可达（刷新页面重试）";
-        }
-      }
-
-      const taskTimer = setInterval(pollTask, 1200);
-      pollTask();
+    function link(text, href) {
+      const node = document.createElement("a");
+      node.textContent = text;
+      node.href = href;
+      node.className = "task-link";
+      return node;
     }
+
+    function renderReports(task) {
+      reportList.replaceChildren();
+      (task.reports || []).forEach(function (report) {
+        const li = document.createElement("li");
+        const statusLabel = { done: "完成", partial: "部分完成", failed: "失败" }[report.status] || report.status;
+        li.appendChild(span("", report.browser + " · " + statusLabel + " "));
+        if (report.run_id) {
+          li.append(link("打开报告", "/audit/" + report.run_id));
+          ["html", "md", "json"].forEach(function (format) {
+            li.append(link(format.toUpperCase(), "/audit/download/" + report.run_id + "/" + format));
+          });
+        }
+        if (report.error) li.appendChild(span("", " " + report.error));
+        reportList.appendChild(li);
+      });
+      if (task.run_id) {
+        document.getElementById("task-open").href = "/audit/" + task.run_id;
+        ["html", "md", "json"].forEach(function (format) {
+          document.getElementById("task-dl-" + format).href = "/audit/download/" + task.run_id + "/" + format;
+        });
+        linksEl.hidden = false;
+      }
+    }
+
+    let taskTimer;
+    async function pollTask() {
+      try {
+        const response = await fetch("/audit/task/" + taskId, { cache: "no-store" });
+        if (!response.ok) throw new Error(String(response.status));
+        const task = await response.json();
+        phaseEl.textContent = task.status === "partial" ? "部分完成" : task.phase_label || task.phase;
+        const terminal = ["done", "partial", "failed", "interrupted"].includes(task.status);
+        const step = phases.indexOf(task.phase);
+        barEl.style.width = terminal ? "100%" : Math.max(5, Math.round((step + 1) / phases.length * 100)) + "%";
+        barEl.className = "task-bar-fill" + (["failed", "partial"].includes(task.status) ? " failed" : "");
+        detailEl.textContent = task.error || "";
+        detailEl.className = "task-detail" + (task.error ? " error" : "");
+        renderReports(task);
+        if (terminal) clearInterval(taskTimer);
+      } catch (error) {
+        phaseEl.textContent = "状态不可达（刷新页面重试）";
+      }
+    }
+    taskTimer = setInterval(pollTask, 1200);
+    pollTask();
   })();
 </script>
 
 <style>
-  .shell { width: min(72rem, calc(100vw - 3rem)); }
-  .audit-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr); gap: 26px; align-items: start; }
-  @media (max-width: 980px) { .audit-grid { grid-template-columns: 1fr; } }
+  .console-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .console-heading .purpose { margin: 12px 0 0; }
+  .console-shortcut { display: inline-flex; align-items: center; gap: 28px; white-space: nowrap; border: 1px solid var(--line, #e2e6ed); border-radius: 7px; background: #fff; padding: 10px 14px; font-size: 13px; }
+  .audit-grid { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(300px, 0.85fr); gap: 24px; align-items: start; }
   .audit-grid > * { min-width: 0; }
-  .audit-form { display: grid; gap: 14px; margin: 26px 0 8px; }
-  .audit-form label { display: grid; gap: 6px; font-size: 14px; }
-  .audit-form input[type="url"],
-  .audit-form input[type="text"],
-  .audit-form input[type="password"] {
-    padding: 10px 12px; border-radius: 8px; border: 1px solid #cfd8e6;
-    background: #fff; font-size: 14px; font-family: ui-monospace, Consolas, monospace;
-  }
-  .audit-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .audit-check { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-  .audit-select {
-    padding: 10px 12px; border-radius: 8px; border: 1px solid #cfd8e6;
-    background: #fff; font-size: 14px;
-  }
-  .audit-submit {
-    justify-self: start; padding: 11px 26px; border: 0; border-radius: 8px;
-    background: #245bd7; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
-  }
-  .audit-submit:hover { background: #1b46a8; }
-  .audit-hint { color: #68758b; font-size: 13px; margin: 0; }
-  .audit-error {
-    border: 1px solid #e2606b; background: #fdeef0; color: #b3261e;
-    border-radius: 8px; padding: 10px 14px; font-size: 14px;
-  }
-  .audit-recent { margin-top: 34px; }
-  .audit-recent h2 { font-size: 16px; margin: 0 0 10px; }
-  .audit-recent table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .audit-recent th, .audit-recent td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e6ecf4; }
-  .audit-done {
-    border: 1px solid #2f7d5b; background: #eefaf2; color: #1f6b4a;
-    border-radius: 8px; padding: 10px 14px; font-size: 14px;
-  }
-  .task-progress {
-    margin: 14px 0; padding: 14px 16px; border-radius: 10px;
-    border: 1px solid #cfd8e6; background: #f8fafd;
-  }
-  .task-head { display: flex; align-items: center; gap: 10px; font-size: 14px; }
-  .task-label { font-weight: 700; color: #10254d; }
-  .task-id { font-size: 12px; color: #68758b; }
-  .task-phase { margin-left: auto; color: #245bd7; font-weight: 600; font-size: 13px; }
-  .task-bar { height: 8px; border-radius: 4px; background: #e2e8f0; margin: 10px 0 6px; overflow: hidden; }
-  .task-bar-fill {
-    height: 100%; width: 0; border-radius: 4px;
-    background: linear-gradient(90deg, #245bd7, #4c8aff);
-    transition: width 0.4s ease;
-  }
-  .task-bar-fill.failed { background: #e2606b; }
-  .task-detail { font-size: 12px; color: #68758b; }
-  .task-detail.error { color: #b3261e; }
-  .task-links { display: flex; gap: 10px; margin-top: 10px; }
-  .task-link {
-    padding: 6px 14px; border-radius: 6px; border: 1px solid #cfd8e6;
-    color: #10254d; text-decoration: none; font-size: 13px;
-  }
-  .task-link.primary { background: #245bd7; color: #fff; border-color: #245bd7; font-weight: 700; }
-  .dl-links a { color: #245bd7; text-decoration: none; margin-right: 8px; font-size: 12px; }
+  .audit-form, .audit-live, .audit-recent { border: 1px solid var(--line, #e2e6ed); border-radius: 10px; background: #fff; }
+  .audit-form { display: grid; gap: 0; margin: 0; overflow: hidden; }
+  .console-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .console-panel-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
+  .audit-form > .console-panel-head { padding: 21px 24px; border-bottom: 1px solid var(--line, #e2e6ed); }
+  .profile-badge { color: var(--muted, #667085); font-size: 12px; }
+  .profile-badge code { margin-left: 5px; color: var(--ink, #182333); }
+  .form-section { min-width: 0; min-inline-size: 0; display: grid; gap: 16px; margin: 0; padding: 22px 24px 24px; border: 0; border-bottom: 1px solid var(--line, #e2e6ed); }
+  .form-section legend { float: left; width: 100%; margin: 0 0 16px; padding: 0; color: var(--ink, #182333); font-size: 13px; font-weight: 650; }
+  .form-section legend + * { clear: both; }
+  .audit-form label, .compare-form label { display: grid; min-width: 0; gap: 7px; font-size: 13px; color: #465164; }
+  .audit-form label small { color: var(--muted, #667085); font-size: 12px; font-weight: 400; margin-left: 8px; }
+  .audit-form input[type="url"], .audit-form input[type="text"], .audit-form input[type="password"] { width: 100%; padding: 10px 11px; border-radius: 6px; border: 1px solid #d3d9e2; background: #fff; color: var(--ink, #182333); font-size: 13px; font-family: ui-monospace, Consolas, monospace; }
+  .audit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  .audit-form .audit-check { display: flex; align-items: flex-start; gap: 10px; }
+  .audit-check input { width: 16px; height: 16px; flex: 0 0 16px; margin: 2px 0 0; accent-color: var(--brand, #3858d6); }
+  .audit-check > span { display: block; color: var(--ink, #182333); }
+  .audit-form .audit-check small { display: block; margin: 3px 0 0; line-height: 1.6; }
+  .audit-select, .compare-form select { min-width: 0; width: 100%; padding: 10px 11px; border-radius: 6px; border: 1px solid #d3d9e2; background: #fff; color: var(--ink, #182333); font-size: 13px; }
+  .audit-select[multiple] { padding: 5px; }
+  .audit-select[multiple] option { padding: 8px; border-radius: 4px; }
+  .audit-submit { justify-self: start; padding: 10px 22px; border: 1px solid var(--brand, #3858d6); border-radius: 6px; background: var(--brand, #3858d6); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .audit-submit:hover { background: #2e49b8; }
+  .audit-submit:disabled { opacity: 0.65; cursor: wait; }
+  .field-help, .audit-hint { color: var(--muted, #667085); font-size: 12px; line-height: 1.7; margin: -4px 0 0; overflow-wrap: anywhere; }
+  .console-form-footer { display: flex; align-items: center; gap: 16px; padding: 20px 24px; background: #fafbfc; }
+  .console-form-footer > span { font-size: 12px; color: var(--muted, #667085); }
+  .audit-error, .audit-done { border: 1px solid #f0c8c8; background: #fff5f4; color: #a22d30; border-radius: 7px; padding: 12px 16px; font-size: 13px; margin: 0 0 20px; }
+  .audit-done { border-color: #c9e4d7; background: #f2faf5; color: #23724e; }
+  .task-progress { margin: 0 0 24px; padding: 20px 24px; border-radius: 10px; border: 1px solid var(--line, #e2e6ed); background: #fff; }
+  .task-head { display: flex; align-items: center; gap: 12px; font-size: 14px; flex-wrap: wrap; }
+  .task-label { font-weight: 650; color: var(--ink, #182333); }
+  .task-id { font-size: 12px; color: var(--muted, #667085); }
+  .task-phase { margin-left: auto; color: var(--brand, #3858d6); font-weight: 600; font-size: 13px; }
+  .task-bar { height: 5px; border-radius: 3px; background: #edf0f4; margin: 16px 0 8px; overflow: hidden; }
+  .task-bar-fill { height: 100%; width: 0; border-radius: 3px; background: var(--brand, #3858d6); transition: width 0.4s ease; }
+  .task-bar-fill.failed { background: #c44d51; }
+  .task-detail { font-size: 12px; color: var(--muted, #667085); }
+  .task-detail.error { color: #a22d30; }
+  .task-report-list { padding-left: 18px; overflow-wrap: anywhere; margin-bottom: 0; }
+  .task-report-list:empty { display: none; }
+  .task-report-list li { margin-top: 12px; font-size: 13px; }
+  .task-links[hidden] { display: none; }
+  .task-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .task-link { display: inline-block; padding: 5px 10px; border-radius: 5px; border: 1px solid var(--line, #e2e6ed); color: var(--ink, #182333); text-decoration: none; font-size: 12px; }
+  .task-report-list .task-link { margin: 2px; }
+  .task-link.primary { background: var(--brand, #3858d6); color: #fff; border-color: var(--brand, #3858d6); font-weight: 600; }
+  .dl-links { white-space: nowrap; }
+  .dl-links a { color: var(--brand, #3858d6); text-decoration: none; margin-right: 12px; font-size: 12px; }
   .dl-links a:hover { text-decoration: underline; }
-  .audit-live {
-    margin-top: 26px; padding: 18px 20px; border-radius: 14px;
-    border: 1px solid #dfe6f1; background: #fff;
-    box-shadow: 0 10px 26px rgba(16, 37, 77, 0.06);
+  .audit-live { padding: 22px; }
+  .audit-live .console-panel-head { margin-bottom: 18px; }
+  .live-refresh { font-size: 11px; color: var(--muted, #667085); }
+  .live-refresh::before { content: ""; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #98a2b3; margin-right: 6px; vertical-align: middle; }
+  .live-sub { margin: 0 0 26px; color: var(--muted, #667085); font-size: 12px; }
+  .live-sub code { margin-left: 6px; color: var(--ink, #182333); }
+  .balance-caption { margin: 0 0 4px; font-size: 12px; color: var(--muted, #667085); }
+  .live-balance { margin: 0; font-size: 36px; line-height: 1.3; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -1px; color: var(--ink, #182333); }
+  .live-meta { margin: 8px 0 24px; color: var(--muted, #667085); font-size: 12px; padding-bottom: 24px; border-bottom: 1px solid var(--line, #e2e6ed); }
+  .audit-live h3 { display: flex; align-items: center; justify-content: space-between; margin: 22px 0 10px; font-size: 12px; font-weight: 600; color: #465164; }
+  .audit-live h3 > span { font-size: 11px; font-weight: 400; color: var(--muted, #667085); }
+  .live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+  .live-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 11px 0; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
+  .live-item.fresh { background: #f2faf5; }
+  .live-item.muted { color: #98a2b3; display: block; padding: 14px 0; font-size: 12px; }
+  .live-amount { color: #a22d30; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .live-to { color: #465164; text-align: right; overflow-wrap: anywhere; }
+  .live-note { grid-column: 1 / -1; color: var(--muted, #667085); font-size: 11px; overflow-wrap: anywhere; }
+  .live-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 20px 0 0; font-size: 11px; color: var(--muted, #667085); }
+  .live-report-note { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line, #e2e6ed); color: var(--muted, #667085); font-size: 11px; line-height: 1.8; }
+  .audit-recent { margin-top: 24px; padding: 22px 24px; }
+  .audit-recent > .console-panel-head { margin-bottom: 18px; }
+  .section-meta { font-size: 12px; color: var(--muted, #667085); }
+  .console-table-scroll { overflow: auto; max-height: 480px; }
+  .audit-recent tr:first-child th { position: sticky; top: 0; z-index: 1; background: #f8f9fb; }
+  .audit-recent table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .audit-recent th, .audit-recent td { text-align: left; padding: 12px 10px; border-bottom: 1px solid #edf0f4; }
+  .audit-recent th { color: var(--muted, #667085); background: #f8f9fb; font-weight: 500; }
+  .audit-recent td { vertical-align: top; }
+  .audit-recent td:nth-child(2) { min-width: 160px; max-width: 520px; overflow-wrap: anywhere; }
+  .audit-recent .muted { color: var(--muted, #667085); }
+  .compare-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+  .console-footer { display: flex; gap: 22px; margin: 24px 0 0; font-size: 12px; }
+  .console-footer a { color: var(--muted, #667085); font-weight: 400; }
+  @media (max-width: 980px) { .audit-grid { grid-template-columns: 1fr; } .audit-live { max-width: none; } }
+  @media (max-width: 620px) {
+    .console-heading { align-items: flex-start; flex-direction: column; gap: 16px; }
+    .audit-row, .compare-form { grid-template-columns: minmax(0, 1fr); }
+    .audit-form > .console-panel-head, .form-section, .console-form-footer, .audit-recent, .task-progress { padding-left: 18px; padding-right: 18px; }
+    .console-panel-head { align-items: flex-start; flex-wrap: wrap; }
+    .console-form-footer { align-items: flex-start; flex-direction: column; gap: 10px; }
+    .audit-form label small { display: block; margin: 3px 0 0; }
+    .task-phase { margin-left: 0; }
+    .audit-recent table { min-width: 660px; }
+    .audit-select { font-size: 12px; }
   }
-  .audit-live h2 { margin: 0 0 4px; font-size: 16px; }
-  .audit-live h3 { margin: 16px 0 6px; font-size: 13px; color: #55627a; letter-spacing: 0.04em; }
-  .live-sub { margin: 0 0 12px; color: #68758b; font-size: 12px; }
-  .live-balance { margin: 0; font-size: 30px; font-weight: 800; color: #10254d; }
-  .live-meta { margin: 4px 0 0; color: #68758b; font-size: 13px; }
-  .live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-  .live-item {
-    display: grid; grid-template-columns: auto 1fr auto; gap: 10px;
-    padding: 7px 10px; border-radius: 8px; background: #f6f8fc; font-size: 13px;
-  }
-  .live-item.fresh { background: #e8f8ef; box-shadow: inset 0 0 0 1px #2f7d5b; }
-  .live-item.muted { color: #8a95a8; display: block; }
-  .live-amount { color: #b3261e; font-weight: 700; }
-  .live-to { color: #44516a; }
-  .live-note { color: #68758b; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
-  .live-foot {
-    display: flex; justify-content: space-between; gap: 10px;
-    margin: 14px 0 0; font-size: 12px; color: #68758b;
-  }
-  .audit-recent .muted { color: #68758b; }
 </style>
 {% endblock %}

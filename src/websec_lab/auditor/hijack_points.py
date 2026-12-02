@@ -29,13 +29,13 @@ SCAN_SCRIPT = r"""() => {
     );
   };
   const selector = (el) => {
-    if (el.id) return "#" + el.id;
+    if (el.id) return "#" + CSS.escape(el.id);
     const parts = [];
     let node = el;
     while (node && node.nodeType === 1 && parts.length < 4) {
       let part = node.tagName.toLowerCase();
       if (node.classList.length) {
-        part += "." + Array.from(node.classList).slice(0, 2).join(".");
+        part += "." + Array.from(node.classList).slice(0, 2).map(CSS.escape).join(".");
       }
       const parent = node.parentElement;
       if (parent) {
@@ -48,7 +48,7 @@ SCAN_SCRIPT = r"""() => {
     return parts.join(" > ");
   };
   const SENSITIVE =
-    /pay|transfer|confirm|delete|remove|submit|buy|save|send|grant|authorize|授权|转账|确认|删除|提交|支付|领取|确定/;
+    /pay|transfer|confirm|delete|remove|submit|buy|save|send|grant|authorize|授权|转账|确认|删除|提交|支付|领取|确定/i;
   const nodes = document.querySelectorAll(
     "button, a[href], input[type=submit], input[type=button], [role=button], [onclick]"
   );
@@ -56,13 +56,21 @@ SCAN_SCRIPT = r"""() => {
   for (const el of nodes) {
     if (!visible(el)) continue;
     const rect = el.getBoundingClientRect();
+    if (el.matches(":disabled") || el.getAttribute("aria-disabled") === "true") continue;
+    const left = Math.max(0, rect.left);
+    const right = Math.min(window.innerWidth, rect.right);
+    const top = Math.max(0, rect.top);
+    const bottom = Math.min(window.innerHeight, rect.bottom);
+    if (right <= left || bottom <= top) continue;
+    const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+    if (!hit || !el.contains(hit)) continue;
     const text = (el.innerText || el.value || el.getAttribute("aria-label") || "")
       .trim()
       .replace(/\s+/g, " ")
       .slice(0, 60);
     if (!text) continue;
     const inForm = el.form != null;
-    const submits = el.tagName === "INPUT" ? el.type === "submit" : inForm;
+    const submits = inForm && ["INPUT", "BUTTON"].includes(el.tagName) && el.type === "submit";
     // Round-2 §1: each point records WHY it was picked (basis), so the
     // report can label these as candidate controls rather than certainties.
     const basis = [];
@@ -139,10 +147,7 @@ CLEAR_HIGHLIGHT_SCRIPT = r"""() => {
 def scan_hijackable_elements(page: Any, limit: int = MAX_POINTS) -> list[dict[str, Any]]:
     """Return the interactive elements on the current page, risk-sorted."""
 
-    try:
-        points = page.evaluate(SCAN_SCRIPT)
-    except Exception:  # pragma: no cover - page gone or script blocked
-        return []
+    points = page.evaluate(SCAN_SCRIPT)
     if not isinstance(points, list):
         return []
     return [point for point in points if isinstance(point, dict)][:limit]

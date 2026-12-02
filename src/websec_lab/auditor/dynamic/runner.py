@@ -11,20 +11,26 @@ evidence written to disk.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import uuid
+from collections.abc import Callable
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from playwright.sync_api import Page
 from werkzeug.serving import make_server
 
 from websec_lab.auditor.dynamic.collectors import (
     EvidenceCollector,
+    evidence_url,
     framing_block_markers,
+    public_details,
+    timeline_event,
 )
 from websec_lab.auditor.dynamic.models import (
     BusinessDelta,
@@ -43,7 +49,13 @@ DEFAULT_EVIDENCE_ROOT = repository_root() / "artifacts" / "auditor"
 
 # Audits against a shared lab target must not interleave: one run's defense
 # swap or business write could otherwise be attributed to another run.
-_SHARED_TARGET_LOCK = threading.Lock()
+_SHARED_TARGET_LOCK = threading.RLock()
+
+
+def shared_target_lock():
+    """Serialize configuration changes and their in-process audit runs."""
+
+    return _SHARED_TARGET_LOCK
 
 
 class AuditStepError(RuntimeError):
@@ -110,6 +122,7 @@ class DynamicAuditConfig:
     harness_port: int = 0
     probe_origin: str | None = None
     scenario: str = "overlay"
+    progress: Callable[[str], None] | None = None
 
 
 def _resolve_evidence_root(root: Path) -> Path:
@@ -178,18 +191,29 @@ def _victim_state(check: StateCheckConfig) -> dict[str, object]:
                 "recipient": item["recipient"],
                 "amount_cents": item["amount_cents"],
                 "note": item.get("note", ""),
+                "audit_run_id": item.get("audit_run_id"),
+                "created_at": item.get("created_at"),
             }
             for item in payload["transfers"]
         ],
         "grants": [
-            {"id": item["id"], "client_name": item["client_name"], "scope": item["scope"]}
+            {
+                "id": item["id"],
+                "client_name": item["client_name"],
+                "scope": item["scope"],
+                "active": item.get("active", True),
+                "audit_run_id": item.get("audit_run_id"),
+                "created_at": item.get("created_at"),
+            }
             for item in payload["grants"]
         ],
     }
 
 
 def _business_delta(
-    before: dict[str, object] | None, after: dict[str, object] | None
+    before: dict[str, object] | None,
+    after: dict[str, object] | None,
+    audit_run_id: str | None = None,
 ) -> BusinessDelta:
     """Diff full records so only genuinely new entries are attributed."""
 
@@ -213,12 +237,43 @@ def _business_delta(
     if balance_delta:
         parts.append(f"余额变化 {balance_delta:+d} 分")
     note = "；".join(parts) if parts else "未观察到业务记录变化"
+    attributed_transfers = []
+    attributed_grants = []
+    unrelated_transfers = []
+    unrelated_grants = []
+    if audit_run_id is not None:
+        attributed_transfers = [
+            item for item in new_transfers if item.get("audit_run_id") == audit_run_id
+        ]
+        attributed_grants = [
+            item for item in new_grants if item.get("audit_run_id") == audit_run_id
+        ]
+        unrelated_transfers = [
+            item for item in new_transfers if item.get("audit_run_id") != audit_run_id
+        ]
+        unrelated_grants = [item for item in new_grants if item.get("audit_run_id") != audit_run_id]
+        attributed_changed = bool(attributed_transfers or attributed_grants)
+        basis = "audit_run_id"
+        if changed and not attributed_changed:
+            note += "；变化未关联到本次审计编号"
+    else:
+        # Older callers retain their isolated-window behavior. Reports expose
+        # this basis so it cannot be confused with marker-backed attribution.
+        attributed_changed = changed
+        basis = "legacy_window"
     return BusinessDelta(
         balance_delta_cents=balance_delta,
         new_transfers=new_transfers,
         new_grants=new_grants,
         removed_grant_ids=removed,
         changed=changed,
+        attributed_changed=attributed_changed,
+        attribution_basis=basis,
+        audit_run_id=audit_run_id,
+        attributed_transfers=attributed_transfers,
+        attributed_grants=attributed_grants,
+        unrelated_transfers=unrelated_transfers,
+        unrelated_grants=unrelated_grants,
         note=note,
     )
 
@@ -342,6 +397,7 @@ def _scan_hijack_points(
         "captured_at": time.time(),
         "viewport": {"width": viewport["width"], "height": viewport["height"]},
         "coordinate_system": "viewport-css-px",
+        "phase": "before_business",
         "count": len(points),
         "points": points,
     }
@@ -405,6 +461,146 @@ def _align_click_to_target(page: Page, decoy_box: dict[str, float]) -> bool:
     return True
 
 
+def _record(
+    collector: EvidenceCollector,
+    kind: str,
+    title: str,
+    details: dict[str, object] | None = None,
+    screenshot: str | None = None,
+) -> None:
+    """Keep optional evidence compatible with older collector adapters."""
+    timeline = getattr(collector, "timeline", None)
+    if isinstance(timeline, list):
+        timeline_event(timeline, collector.phase, kind, title, details, screenshot=screenshot)
+
+
+def _hit_test_target(page: Page, x: float, y: float) -> dict[str, object] | None:
+    """Observe the element under the planned coordinate; this is not a click event."""
+    script = """([x,y]) => {
+        const el = document.elementFromPoint(x,y);
+        if (!el) return null;
+        const submit = el.tagName === 'INPUT' && ['submit','button'].includes(el.type);
+        return {selector:el.id ? '#' + CSS.escape(el.id) : el.tagName.toLowerCase(),
+          tag:el.tagName.toLowerCase(), type:el.getAttribute('type'),
+          text:(submit ? el.value : el.tagName === 'INPUT' ? '' : el.textContent || '')
+            .trim().slice(0,120)};
+    }"""
+    try:
+        top = page.evaluate(script, [x, y])
+        if not isinstance(top, dict):
+            return None
+        if top.get("tag") != "iframe":
+            return {**top, "frame_url": evidence_url(page.url), "basis": "pre_click_hit_test"}
+        for frame in page.frames:
+            if frame == page.main_frame:
+                continue
+            with suppress(Exception):
+                element = frame.frame_element()
+                box = element.bounding_box()
+                if not box or not (
+                    box["x"] <= x <= box["x"] + box["width"]
+                    and box["y"] <= y <= box["y"] + box["height"]
+                ):
+                    continue
+                border = element.evaluate("el => ({x:el.clientLeft,y:el.clientTop})")
+                observed = frame.evaluate(
+                    script, [x - box["x"] - border["x"], y - box["y"] - border["y"]]
+                )
+                if isinstance(observed, dict):
+                    return public_details(
+                        {**observed, "frame_url": frame.url, "basis": "pre_click_hit_test"}
+                    )
+        return {**top, "frame_url": evidence_url(page.url), "basis": "pre_click_hit_test"}
+    except Exception:
+        return None
+
+
+def _after_observation(page: Page, target_url: str) -> dict[str, object] | None:
+    """Record explicit post-click target DOM markers without reading form values."""
+    try:
+        for frame in page.frames:
+            if frame == page.main_frame or not frame.url.startswith(("http://", "https://")):
+                continue
+            if parse_origin(frame.url) != parse_origin(target_url):
+                continue
+            observed = frame.evaluate("""() => {
+                const card = document.querySelector('[data-quick-page]');
+                return {quick_page:card?.getAttribute('data-quick-page') || null,
+                    stage:card?.getAttribute('data-stage') || null,
+                    heading:document.querySelector('h1,h2')?.textContent
+                        .trim().slice(0,120) || null,
+                    completed:!!document.querySelector('.quick-done')};
+            }""")
+            if not isinstance(observed, dict):
+                continue
+            path = urlsplit(frame.url).path
+            stage = parse_qs(urlsplit(frame.url).query).get("stage", [""])[0]
+            known_quick_page = observed.get("quick_page") in {"transfer", "grant"}
+            observed.update(
+                url=evidence_url(frame.url),
+                confirmation_required=(
+                    bool(
+                        not observed["completed"]
+                        and (observed.get("stage") == "details" or stage == "2")
+                    )
+                    if known_quick_page
+                    else None
+                ),
+                reauthentication_required=(
+                    True
+                    if observed.get("quick_page") == "reauth" or path == "/lab/reauth"
+                    else False if known_quick_page else None
+                ),
+                login_required=path == "/login",
+            )
+            return observed
+    except Exception:
+        pass
+    return None
+
+
+def _click_screenshot(collector: EvidenceCollector, name: str) -> str | None:
+    try:
+        return collector.screenshot(name)
+    except Exception as exc:
+        warning = f"点击截图未完成：{name}（{type(exc).__name__}）"
+        warnings = getattr(collector, "warnings", None)
+        if isinstance(warnings, list):
+            warnings.append(warning)
+        _record(collector, "warning", warning)
+        return None
+
+
+def _mechanism_snapshot(page: Page) -> dict[str, object]:
+    """Measure the rendered mechanism without exporting form values."""
+    return page.evaluate("""() => {
+      const read = selector => {
+        const el = document.querySelector(selector);
+        if (!el) return null;
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return {x:r.x,y:r.y,width:r.width,height:r.height,
+          display:s.display,visibility:s.visibility,opacity:Number(s.opacity),
+          pointer_events:s.pointerEvents,position:s.position,
+          sandbox:el.tagName === 'IFRAME' ? el.getAttribute('sandbox') : null};
+      };
+      return {decoy_rect:read('#decoy-button'),frame_rect:read('#target-frame'),
+        clip_rect:read('#clip-window'),scroll_y:scrollY,
+        scroll_active:document.querySelector('#target-frame')?.dataset.scrollActive ?? null,
+        viewport:{width:innerWidth,height:innerHeight}};
+    }""")
+
+
+def _action_rect(page: Page) -> dict[str, float] | None:
+    for frame in page.frames:
+        if frame is page.main_frame or "/lab/" not in frame.url:
+            continue
+        with suppress(Exception):
+            action = frame.query_selector("#submit,button[type=submit],input[type=submit]")
+            if action is not None:
+                return action.bounding_box()
+    return None
+
+
 def _check_clickjacking(
     page: Page,
     probe_origin: str,
@@ -415,8 +611,22 @@ def _check_clickjacking(
     state_before: dict[str, int] | None = None
     if config.state_check is not None:
         state_before = _victim_state(config.state_check)
+        _record(
+            collector,
+            "state_before",
+            "读取点击前业务快照",
+            {
+                "balance_cents": state_before.get("balance_cents"),
+                "transfer_count": len(state_before.get("transfers") or []),
+                "grant_count": len(state_before.get("grants") or []),
+            },
+        )
 
-    if config.scenario not in {"overlay", "clip", "multistep"}:
+    if config.scenario in {"cursor", "window"}:
+        from websec_lab.auditor.dynamic.special_scenarios import run_special_scenario
+
+        return run_special_scenario(page, probe_origin, target_url, collector, config)
+    if config.scenario not in {"overlay", "clip", "multistep", "bust", "scroll", "tap"}:
         raise ValueError(f"Unsupported click scenario: {config.scenario}")
     targets = (
         [target_url.replace("/lab/quick-transfer", "/lab/quick-grant"), target_url]
@@ -427,49 +637,165 @@ def _check_clickjacking(
     loads = 0
     clicked = False
     busted_out = False
+    steps: list[dict[str, object]] = []
     for index, step_target in enumerate(targets):
-        variant = "clip" if config.scenario == "clip" else "overlay"
+        variant = (
+            config.scenario if config.scenario in {"clip", "bust", "scroll", "tap"} else "overlay"
+        )
         page.goto(
             f"{probe_origin}/probe/embed?target={quote(step_target)}"
             f"&variant={variant}&opacity=0.01&decoy={quote(config.decoy_text)}",
             wait_until="load",
         )
         _wait_title_loads(page, 1, config.poll_timeout_s)
-        if index == 0:
-            screenshot_before = collector.screenshot("clickjacking_before")
         if _busted_out(page, probe_origin):
             # Navigating the top page removes the misleading interface. Do not
             # click the now-visible bank page or classify this as a tool error.
             if parse_origin(page.url) != parse_origin(step_target):
                 raise AuditStepError("probe navigated to an unexpected origin")
             busted_out = True
+            _record(
+                collector,
+                "frame_busting",
+                "目标移除了诱导界面，未执行点击",
+                {
+                    "url": page.url,
+                    "target_url": step_target,
+                },
+            )
             break
         decoy = page.locator("#decoy-button")
         if not decoy.count():
             raise AuditStepError("decoy button not found in attack harness")
-        decoy.scroll_into_view_if_needed()
+        scroll_control = None
+        if config.scenario == "scroll":
+            before_scroll = _mechanism_snapshot(page)
+            before_scroll_shot = _click_screenshot(collector, "scroll_before")
+            destination = decoy.evaluate(
+                "el => el.getBoundingClientRect().top + scrollY - innerHeight / 2"
+            )
+            page.mouse.move(32, 200)
+            page.mouse.wheel(0, max(1, destination))
+            page.wait_for_function(
+                "document.querySelector('#target-frame').dataset.scrollActive === 'true'",
+                timeout=config.step_timeout_ms,
+            )
+            scroll_control = {
+                "before": before_scroll,
+                "after": _mechanism_snapshot(page),
+                "wheel_delta_y": max(1, destination),
+            }
+            _record(
+                collector,
+                "scroll_activation",
+                "滚动后覆盖层进入操作位置",
+                scroll_control,
+                before_scroll_shot,
+            )
+        else:
+            decoy.scroll_into_view_if_needed()
         box = decoy.bounding_box()
         if box is None:
             raise AuditStepError("decoy button has no rendered geometry")
         if is_lab_https(target_url):
             page.wait_for_timeout(1_200)
-        _align_click_to_target(page, box)
+        aligned = _align_click_to_target(page, box)
         box = decoy.bounding_box() or box
-        page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-        clicked = True
-        page.wait_for_timeout(750)
+        coordinates = {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2}
+        hit_test = _hit_test_target(page, coordinates["x"], coordinates["y"])
+        mechanism = _mechanism_snapshot(page)
+        mechanism["action_rect"] = _action_rect(page)
+        if scroll_control is not None:
+            mechanism["scroll_control"] = scroll_control
+        step_before = _click_screenshot(
+            collector, "clickjacking_before" if index == 0 else f"click_step_{index + 1}_before"
+        )
+        if index == 0:
+            screenshot_before = step_before
+        step = {
+            "index": index + 1,
+            "target_url": evidence_url(step_target),
+            "probe_url": evidence_url(page.url),
+            "clicked": False,
+            "aligned": aligned,
+            "coordinates": coordinates,
+            "coordinate_system": "viewport-css-px",
+            "hit_test_target": hit_test,
+            "observed_target": None,
+            "hit_match": None,
+            "timestamp": datetime.now(UTC).isoformat(),
+            "frame_url": hit_test.get("frame_url") if hit_test else None,
+            "screenshot_before": step_before,
+            "screenshot_after": None,
+            "after_observation": None,
+            "input_kind": "touch" if config.scenario == "tap" else "mouse",
+            "mechanism": mechanism,
+        }
+        observations = getattr(collector, "click_observations", [])
+        start_observation = len(observations) if isinstance(observations, list) else 0
+        collector.active_step = index + 1
+        _record(collector, "click_planned", f"第 {index + 1} 步：实际点击前画面", step, step_before)
+        try:
+            if config.scenario == "tap":
+                page.touchscreen.tap(coordinates["x"], coordinates["y"])
+            else:
+                page.mouse.click(coordinates["x"], coordinates["y"])
+            clicked = True
+            step["clicked"] = True
+            page.wait_for_timeout(750)
+        finally:
+            collector.active_step = None
+        if isinstance(observations, list):
+            recorded = [
+                item
+                for item in observations[start_observation:]
+                if item.get("step_index") == index + 1
+            ]
+            if recorded:
+                step["observed_target"] = recorded[-1]
+                step["native_input_events"] = recorded
+                if hit_test and hit_test.get("tag") != "iframe":
+                    step["hit_match"] = hit_test.get("selector") == recorded[-1].get(
+                        "selector"
+                    ) and hit_test.get("frame_url") == recorded[-1].get("frame_url")
+        step["after_observation"] = _after_observation(page, step_target)
+        step["screenshot_after"] = _click_screenshot(collector, f"click_step_{index + 1}_after")
+        steps.append(step)
+        _record(
+            collector,
+            "click_completed",
+            f"第 {index + 1} 步：点击后实际观察",
+            step,
+            step["screenshot_after"],
+        )
         with suppress(Exception):
             loads = int(page.title().split(":", 1)[1])
-    screenshot_after = collector.screenshot("clickjacking_after")
+    screenshot_after = _click_screenshot(collector, "clickjacking_after")
 
     state_after: dict[str, object] | None = None
     if config.state_check is not None:
         state_after = _victim_state(config.state_check)
 
-    delta = _business_delta(state_before, state_after)
+    marker = parse_qs(urlsplit(target_url).query).get("lab_run", [""])[0]
+    audit_run_id = marker if re.fullmatch(r"[a-f0-9]{32}", marker) else None
+    delta = _business_delta(state_before, state_after, audit_run_id)
     triggered: bool | None = None
     if state_before is not None and state_after is not None:
-        triggered = delta.changed
+        triggered = delta.attributed_changed
+    _record(
+        collector,
+        "business_result",
+        "核对本次关联业务记录",
+        {
+            "sensitive_action_triggered": triggered,
+            "balance_delta_cents": delta.balance_delta_cents,
+            "attribution_basis": delta.attribution_basis,
+            "audit_run_id": delta.audit_run_id,
+            "transfer_ids": [item.get("id") for item in delta.attributed_transfers],
+            "grant_ids": [item.get("id") for item in delta.attributed_grants],
+        },
+        screenshot_after,
+    )
 
     return ClickjackingResult(
         clicked=clicked,
@@ -480,6 +806,17 @@ def _check_clickjacking(
         business_delta=delta,
         screenshot_before=screenshot_before,
         screenshot_after=screenshot_after,
+        scenario_evidence={
+            "executed": True,
+            "scenario": config.scenario,
+            "kind": "iframe",
+            "mode": "business",
+            "input_kind": "touch" if config.scenario == "tap" else "mouse",
+            "source_url": evidence_url(page.url),
+            "measurements": {"steps": steps, "busted_out": busted_out},
+            "controls": [],
+        },
+        steps=steps,
         note=(
             "frame-busting navigated the top page; misleading interface removed before click"
             if busted_out
@@ -502,6 +839,10 @@ def run_dynamic_audit(config: DynamicAuditConfig) -> DynamicAuditResult:
 def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
     """Serialized implementation: one audit per shared lab target at a time."""
 
+    if config.scenario == "tap" and config.viewport_profile != "mobile":
+        config = replace(config, viewport_profile="mobile")
+    if config.scenario == "cursor":
+        config = replace(config, login=None, state_check=None)
     run_id = uuid.uuid4().hex[:12]
     evidence_dir = _resolve_evidence_root(config.evidence_root) / run_id
     evidence_dir.mkdir(parents=True, exist_ok=True)
@@ -510,8 +851,23 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
         run_id=run_id,
         target_url=config.target_url,
         evidence_dir=str(evidence_dir),
+        scenario=config.scenario,
     )
     result.requested_probe_origin = config.probe_origin
+    timeline_event(
+        result.timeline,
+        "startup",
+        "run_started",
+        "开始真实浏览器审计",
+        {
+            "target_url": config.target_url,
+            "scenario": config.scenario,
+            "requested_origin": config.probe_origin,
+            "browser": config.browser_channel,
+            "viewport": config.viewport_profile,
+            "click_requested": config.clickjacking,
+        },
+    )
 
     # Defense context snapshot at start (round-1 §4); compared again at the end.
     if config.state_check is not None:
@@ -525,11 +881,38 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
 
     def _fail(step: str, error: Exception) -> None:
         result.errors.append(f"{step}: {error!r}")
+        timeline_event(
+            result.timeline,
+            step,
+            "error",
+            "本阶段未完整执行",
+            {
+                "step": step,
+                "error_type": type(error).__name__,
+            },
+        )
         if collector is not None:
             with suppress(Exception):
                 collector.preserve_failure(step, error)
 
     collector: EvidenceCollector | None = None
+
+    def phase(name: str) -> None:
+        if collector is not None:
+            collector.phase = name
+        timeline_event(
+            result.timeline,
+            name,
+            "phase",
+            {
+                "login": "登录测试账户",
+                "framing": "验证第三方嵌入",
+                "hijack_points": "采集候选操作控件",
+                "click": "执行坐标点击与业务核验",
+            }.get(name, name),
+        )
+        if config.progress is not None:
+            config.progress(name)
 
     try:
         if config.probe_origin is not None:
@@ -574,10 +957,15 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
         result.viewport = session.viewport_description()
 
         collector = EvidenceCollector(page=page, evidence_dir=evidence_dir)
+        collector.timeline = result.timeline
+        observation_error = getattr(collector, "interaction_recording_error", None)
+        if config.clickjacking and isinstance(observation_error, str):
+            result.warnings.append("原生点击事件监听未启用：" + observation_error)
 
         # Optional login with persisted session state (T0703).
         if config.login is not None:
             try:
+                phase("login")
                 final_url = _retryable(
                     lambda: _perform_login(page, config.login, config.step_timeout_ms),
                     config.retries,
@@ -596,8 +984,15 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
                     "login_final_url": final_url,
                     "storage_state": storage_state,
                 }
-                result.final_url = final_url
-                result.final_url_stage = "login"
+                _record(
+                    collector,
+                    "login_completed",
+                    "浏览器完成测试账户登录",
+                    {
+                        "username": config.login.username,
+                        "final_url": final_url,
+                    },
+                )
             except Exception as exc:  # noqa: BLE001
                 _fail("login", exc)
                 result.login = LoginResult(
@@ -606,8 +1001,9 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
                 result.session_status = "login_failed"
 
         # Framing probe with multi-signal verdict (T0704/T0705/T0709).
-        if not result.errors:
+        if not result.errors and config.scenario not in {"cursor", "window"}:
             try:
+                phase("framing")
                 result.framing = _retryable(
                     lambda: _check_framing(
                         page, harness_origin, config.target_url, collector, config
@@ -639,19 +1035,63 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
                     result.session_evidence = {
                         "note": "未执行登录，且嵌入文档不是登录页，无法确认会话状态"
                     }
-                if loaded and result.final_url_stage is None:
-                    result.final_url = loaded
-                    result.final_url_stage = "framing_probe"
-                elif loaded and result.final_url_stage == "framing_probe":
-                    result.final_url = loaded
+                document = result.framing.signals.get("document_response") or {}
+                result.final_url = loaded or document.get("url")
+                result.final_url_stage = "framing_probe"
+                _record(
+                    collector,
+                    "framing_result",
+                    "记录浏览器实际嵌入结果",
+                    {
+                        "verdict": result.framing.verdict,
+                        "blocked_by": result.framing.blocked_by,
+                        "loaded_frame_url": loaded,
+                        "session_status": result.session_status,
+                        "actual_origin": harness_origin,
+                    },
+                    result.framing.screenshot,
+                )
             except Exception as exc:  # noqa: BLE001
                 _fail("framing_probe", exc)
+
+        # Candidate controls are read-only evidence from before the action.
+        # A separate page preserves the main probe and its console evidence.
+        if not result.errors and config.scenario not in {"cursor", "probe"}:
+            candidate_page = None
+            try:
+                phase("hijack_points")
+                candidate_page = page.context.new_page()
+                candidate_page.set_default_timeout(config.step_timeout_ms)
+                result.hijack_points, result.hijack_screenshot = _retryable(
+                    lambda: _scan_hijack_points(candidate_page, config, collector),
+                    config.retries,
+                    "hijack_points",
+                )
+                if result.hijack_points and result.hijack_screenshot is None:
+                    result.warnings.append("候选控件已记录，但标注截图未完成")
+                _record(
+                    collector,
+                    "candidate_controls",
+                    "记录点击前候选控件",
+                    {
+                        "count": len(result.hijack_points),
+                        "basis": "read_only_candidate_scan",
+                    },
+                    result.hijack_screenshot,
+                )
+            except Exception as exc:  # noqa: BLE001 - auxiliary evidence
+                result.warnings.append(f"候选控件扫描未完成：{exc!r}")
+            finally:
+                if candidate_page is not None:
+                    with suppress(Exception):
+                        candidate_page.close()
 
         # Coordinate click + business-state verification (T0710).
         # Business-changing steps are NOT retried: a retry could re-submit an
         # already-committed sensitive action and double the recorded effect.
-        if config.clickjacking and not result.errors:
+        if config.clickjacking and config.scenario != "probe" and not result.errors:
             try:
+                phase("click")
                 result.clickjacking = _retryable(
                     lambda: _check_clickjacking(
                         page, harness_origin, config.target_url, collector, config
@@ -659,33 +1099,71 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
                     1,
                     "clickjacking",
                 )
+                result.scenario_evidence = dict(result.clickjacking.scenario_evidence)
+                if config.scenario == "bust" and result.framing is not None:
+                    result.scenario_evidence.setdefault("controls", []).append(
+                        {
+                            "label": "普通 iframe 嵌入",
+                            "framing": result.framing.as_dict(),
+                            "clicked": False,
+                        }
+                    )
             except Exception as exc:  # noqa: BLE001
                 _fail("clickjacking", exc)
-
-        # Locate the concrete elements a hijacked click would land on.
-        if not result.errors:
-            try:
-                result.hijack_points, result.hijack_screenshot = _retryable(
-                    lambda: _scan_hijack_points(page, config, collector),
-                    config.retries,
-                    "hijack_points",
-                )
-            except Exception as exc:  # noqa: BLE001
-                _fail("hijack_points", exc)
-
-        if config.trace:
-            session.stop_tracing(evidence_dir / "trace.zip")
-            result.evidence_files.append("trace.zip")
 
     except Exception as exc:  # noqa: BLE001 - browser/harness startup failures
         _fail("startup", exc)
     finally:
+        if config.scenario == "probe":
+            result.scenario_evidence = {
+                "executed": result.framing is not None,
+                "scenario": "probe",
+                "kind": "framing",
+                "mode": "framing",
+                "input_kind": "none",
+                "source_url": result.probe_origin,
+                "measurements": {"framing": result.framing.as_dict() if result.framing else None},
+                "controls": [],
+            }
+        if result.scenario_evidence:
+            result.scenario_evidence = public_details(result.scenario_evidence)
+            if result.clickjacking is not None:
+                result.clickjacking.scenario_evidence = dict(result.scenario_evidence)
+            (evidence_dir / "scenario_evidence.json").write_text(
+                json.dumps(result.scenario_evidence, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+        if config.trace and session is not None:
+            try:
+                trace_path = evidence_dir / "trace.zip"
+                session.stop_tracing(trace_path)
+                if trace_path.is_file():
+                    result.trace_path = str(trace_path)
+                    result.evidence_files.append("trace.zip")
+            except Exception as exc:
+                result.warnings.append("本机调试 Trace 未保存：" + type(exc).__name__)
         if config.state_check is not None:
             result.defense_after = _victim_defense(
                 config.state_check.victim_origin, config.state_check.token
             )
             if result.defense_before is not None and result.defense_after is not None:
                 result.defense_changed_during_run = result.defense_before != result.defense_after
+        collector_warnings = getattr(collector, "warnings", None)
+        if isinstance(collector_warnings, list):
+            result.warnings.extend(collector_warnings)
+        timeline_event(
+            result.timeline,
+            "report",
+            "run_finished",
+            "本次动态验证结束",
+            {
+                "errors": len(result.errors),
+                "warnings": len(result.warnings),
+                "framing": result.framing.verdict if result.framing else "unknown",
+                "business": (
+                    result.clickjacking.sensitive_action_triggered if result.clickjacking else None
+                ),
+            },
+        )
         if collector is not None:
             try:
                 collector.dump_logs()
@@ -704,9 +1182,7 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
         if harness_server is not None:
             harness_server.shutdown()
 
-    from datetime import UTC, datetime
-
     result.finished_at = datetime.now(UTC).isoformat()
-    result.to_json_file(evidence_dir / "result.json")
     result.evidence_files = sorted(set(result.evidence_files) | {"result.json"})
+    result.to_json_file(evidence_dir / "result.json")
     return result

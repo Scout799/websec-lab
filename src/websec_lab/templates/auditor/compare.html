@@ -1,24 +1,89 @@
 {% extends "audit_base.html" %}
 {% block title %}配置前后对照 · WebSec{% endblock %}
 {% block content %}
-<main class="shell">
-  <p class="eyebrow">Auditor · Round 3</p>
-  <h1>配置前后对照</h1>
-  <p class="purpose">
-    同一目标、账号和浏览器在两种防御配置下的报告并排对比。
-    原始报告：<code>{{ before_id }}</code>（前）/ <code>{{ after_id }}</code>（后）。
-  </p>
+<main class="shell comparison-shell">
+  <header class="page-heading"><p class="page-kicker">审计对照</p><h1>配置前后对照</h1>
+  <p class="page-description">比较两次运行的防御策略、会话状态与业务结果。</p></header>
+  <div class="comparison-toolbar">
+    <a href="{{ url_for('audit_console.audit_report', run_id=before_id) }}">对照前 <code>{{ before_id }}</code> ↗</a>
+    <a href="{{ url_for('audit_console.audit_report', run_id=after_id) }}">对照后 <code>{{ after_id }}</code> ↗</a>
+    <a href="{{ url_for('audit_console.audit_compare_download', before_id=before_id, after_id=after_id) }}">下载对照摘要</a>
+  </div>
   <section class="card">
-    <table>
-      <tr><th>对照项</th><th>前（{{ comparison.before.defense }}）</th><th>后（{{ comparison.after.defense }}）</th></tr>
-      {% for row in comparison.rows %}
-      <tr><td><b>{{ row.item }}</b></td><td>{{ row.before }}</td><td>{{ row.after }}</td></tr>
+    <h2>运行条件</h2>
+    {% if comparison.get('warnings') %}
+    <details class="comparison-warning"><summary>需核对的运行条件 · {{ comparison.warnings|length }} 项</summary>
+      <ul>{% for warning in comparison.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    <div class="comparison-table-scroll">
+    <table class="comparison-conditions">
+      <colgroup><col class="condition-label"><col class="condition-value"><col class="condition-value"><col class="condition-status"></colgroup>
+      <tr><th>条件</th><th>对照前</th><th>对照后</th><th>状态</th></tr>
+      {% for row in comparison.get('conditions', []) %}
+      <tr><td>{{ row.item }}</td><td>{{ row.before }}</td><td>{{ row.after }}</td>
+        <td>{{ {'match': '一致', 'mismatch': '不同', 'unknown': '未确认'}.get(row.status, row.status) }}</td></tr>
       {% endfor %}
     </table>
-    <p class="muted">
-      {% if comparison.differences %}变化项：{{ comparison.differences | join('、') }}{% else %}两项配置在所有对照项上完全一致。{% endif %}
-    </p>
-    <p class="muted">摘要已保存：<code>{{ summary_path }}</code></p>
+    </div>
   </section>
+  <section class="card">
+    <h2>审计结果</h2>
+    <div class="comparison-table-scroll">
+    <table class="comparison-results">
+      <colgroup><col class="result-label"><col class="result-value"><col class="result-value"></colgroup>
+      <tr><th>对照项</th><th>前（{{ comparison.before.defense }}）</th><th>后（{{ comparison.after.defense }}）</th></tr>
+      {% for row in comparison.rows %}
+      <tr><td>{{ row.item }}</td><td>{{ row.before }}</td><td>{{ row.after }}</td></tr>
+      {% endfor %}
+    </table>
+    </div>
+    <p class="muted">变化项：{{ comparison.differences | join('、') or '无' }}</p>
+  </section>
+  <section class="card">
+    <h2>原始截图</h2>
+    <div class="comparison-shots">
+      {% for side, run_id in [(comparison.before, before_id), (comparison.after, after_id)] %}
+      <div><h3>{{ '对照前' if loop.first else '对照后' }}</h3>
+        {% for shot in side.get('screenshots', []) %}
+        <figure><img src="{{ url_for('audit_console.audit_evidence', run_id=run_id, name=shot.name) }}" alt="{{ shot.name }}">
+          <figcaption>{{ shot.name }}</figcaption></figure>
+        {% else %}<p class="muted">该报告没有可用截图。</p>{% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  <a href="{{ url_for('audit_console.audit_form') }}">返回审计控制台</a>
 </main>
+<style>
+  .comparison-shell { box-sizing: border-box; }
+  .comparison-shell * { box-sizing: border-box; }
+  .comparison-shell .page-heading { margin-bottom:24px; }.comparison-shell .page-kicker {font-size:12px;color:var(--muted,#667085);letter-spacing:.08em;margin:0 0 10px;}.comparison-shell .page-description {font-size:14px;color:var(--muted,#667085);margin:10px 0 0;}
+  .comparison-toolbar{display:flex;flex-wrap:wrap;gap:12px 24px;padding:16px 20px;border:1px solid var(--line,#e2e6ed);border-radius:8px;background:#fff;font-size:13px}.comparison-toolbar a:last-child{margin-left:auto}
+  .comparison-shell .card { margin:22px 0;padding:26px;border:1px solid var(--line,#e2e6ed);border-radius:10px;background:#fff; }
+  .comparison-table-scroll { max-width: 100%; overflow-x: auto; }
+  .comparison-shell table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+  .comparison-shell th, .comparison-shell td { padding: 11px 12px; border-bottom: 1px solid #dfe6f1; text-align: left; vertical-align: top; overflow-wrap: anywhere; line-height: 1.6; }
+  .comparison-shell th { background:#f8f9fb;color:#596578;font-weight:600; }
+  .condition-label { width: 16%; }
+  .condition-value { width: 38%; }
+  .condition-status { width: 8%; }
+  .comparison-conditions th:last-child, .comparison-conditions td:last-child { white-space: nowrap; overflow-wrap: normal; }
+  .result-label { width: 18%; }
+  .result-value { width: 41%; }
+  .comparison-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .comparison-shots > div { min-width: 0; }
+  .comparison-shots img { width:100%;border:1px solid var(--line,#e2e6ed);border-radius:6px; }
+  .comparison-shots figure { margin: 12px 0; }
+  .comparison-shots figcaption { overflow-wrap:anywhere;font-size:12px;color:var(--muted,#667085);margin-top:6px; }
+  .comparison-warning { margin: 0 0 18px; padding: 10px 14px; border-radius: 6px; background: #fcf7ed; color: #95651d; font-size: 13px; }
+  .comparison-warning summary { cursor: pointer; }
+  .comparison-warning ul { margin-bottom: 0; padding-left: 20px; line-height: 1.8; }
+  @media (max-width: 760px) {
+    .comparison-shell .card { padding:18px; }
+    .comparison-shell table { min-width: 620px; }
+    .comparison-shots { grid-template-columns: 1fr; }
+    .comparison-toolbar {gap:12px;flex-direction:column;}.comparison-toolbar a:last-child{margin-left:0;}
+  }
+</style>
 {% endblock %}

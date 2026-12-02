@@ -4,11 +4,10 @@
 <section class="panel">
   <h1>点击劫持场景库</h1>
   <p class="muted">
-    本服务承载多种攻击场景页面，用于在本地靶场上复现点击劫持的完整攻击链。
-    每次运行都会分配独立的运行编号，浏览器侧事件通过本地结果接收 API 回传存档。
+    选择场景，调整参数，观察诱导页面与目标控件的关系。点击结果与交易记录按运行编号保存。
   </p>
   <p><a class="attacker-button" href="{{ url_for('window_lab.window_lab') }}">打开双窗口连续点击实验</a></p>
-  <p><a class="attacker-button" href="{{ url_for('demo.cursor_demo') }}">光标劫持演示（cursorjacking，不属于 S1–S7）</a></p>
+  <p><a class="attacker-button" href="{{ url_for('demo.cursor_demo') }}">光标劫持演示 · Cursorjacking</a></p>
   <div class="scenario-grid">
     {% for scenario in scenarios %}
       <article class="scenario-card">

@@ -94,7 +94,14 @@ def amount_to_cents(amount: Decimal) -> int:
     return cents
 
 
-def perform_transfer(sender: User, recipient_username: str, amount: Decimal, note: str) -> Transfer:
+def perform_transfer(
+    sender: User,
+    recipient_username: str,
+    amount: Decimal,
+    note: str,
+    *,
+    audit_run_id: str | None = None,
+) -> Transfer:
     recipient = db.session.scalar(
         select(User).where(User.username == recipient_username.strip().lower())
     )
@@ -124,6 +131,7 @@ def perform_transfer(sender: User, recipient_username: str, amount: Decimal, not
         amount_cents=amount_cents,
         note=note.strip(),
         status="completed",
+        audit_run_id=audit_run_id,
     )
     db.session.add(transfer)
     record_audit(
@@ -136,12 +144,15 @@ def perform_transfer(sender: User, recipient_username: str, amount: Decimal, not
     return transfer
 
 
-def create_grant(user: User, client_name: str, scope: str) -> AuthorizationGrant:
+def create_grant(
+    user: User, client_name: str, scope: str, *, audit_run_id: str | None = None
+) -> AuthorizationGrant:
     grant = AuthorizationGrant(
         user_id=user.id,
         client_name=client_name.strip(),
         scope=scope.strip(),
         active=True,
+        audit_run_id=audit_run_id,
     )
     db.session.add(grant)
     record_audit(

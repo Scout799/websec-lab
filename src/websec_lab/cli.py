@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
+from websec_lab.auditor.scenarios import SCENARIOS as AUDIT_SCENARIOS
 from websec_lab.browser import discover_browsers
 from websec_lab.config import LabSettings, load_settings, repository_root
 from websec_lab.services import create_app
@@ -79,9 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     audit_parser.add_argument("--viewport", default="desktop", choices=("desktop", "mobile"))
     audit_parser.add_argument("--trace", action="store_true", help="Record a Playwright trace")
     audit_parser.add_argument("--probe-origin", help="Actual local origin serving /probe/embed")
-    audit_parser.add_argument(
-        "--scenario", choices=["overlay", "clip", "multistep"], default="overlay"
-    )
+    audit_parser.add_argument("--scenario", choices=tuple(AUDIT_SCENARIOS), default="overlay")
     audit_parser.add_argument("--json", action="store_true", help="Print the full JSON result")
 
     report_parser = subparsers.add_parser(
@@ -105,11 +104,12 @@ def build_parser() -> argparse.ArgumentParser:
     report_parser.add_argument("--login-origin")
     report_parser.add_argument("--state-origin")
     report_parser.add_argument("--probe-origin")
-    report_parser.add_argument(
-        "--scenario", choices=["overlay", "clip", "multistep"], default="overlay"
-    )
+    report_parser.add_argument("--scenario", choices=tuple(AUDIT_SCENARIOS), default="overlay")
     report_parser.add_argument(
         "--signals", action="store_true", help="Record CSP and interaction channels"
+    )
+    report_parser.add_argument(
+        "--trace", action="store_true", help="Save a local private Playwright debugging trace"
     )
     report_parser.add_argument("--test-token", default="local-lab-only")
     report_parser.add_argument(
@@ -378,6 +378,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             viewport_profile=args.viewport,
             probe_origin=args.probe_origin,
             scenario=args.scenario,
+            trace=args.trace,
         )
 
         out_dir = Path(args.out) if args.out else Path("artifacts") / "reports" / report.run_id

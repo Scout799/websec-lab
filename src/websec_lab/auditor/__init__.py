@@ -5,7 +5,11 @@ from __future__ import annotations
 from flask import Flask
 
 from websec_lab.auditor.audit_console import console_blueprint
+from websec_lab.auditor.batch_console import batch_blueprint
+from websec_lab.auditor.boundary_console import boundary_blueprint
+from websec_lab.auditor.defense_console import defense_blueprint
 from websec_lab.auditor.dynamic.probe_routes import probe_blueprint
+from websec_lab.auditor.remediation_console import remediation_blueprint
 from websec_lab.auditor.routes import analyzer_blueprint
 from websec_lab.config import LabSettings
 from websec_lab.web import create_service_app
@@ -30,4 +34,8 @@ def create_app(
     app.register_blueprint(analyzer_blueprint)
     app.register_blueprint(probe_blueprint)
     app.register_blueprint(console_blueprint)
+    app.register_blueprint(batch_blueprint)
+    app.register_blueprint(boundary_blueprint)
+    app.register_blueprint(defense_blueprint)
+    app.register_blueprint(remediation_blueprint)
     return app

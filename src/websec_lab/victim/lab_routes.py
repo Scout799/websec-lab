@@ -18,6 +18,7 @@ import time
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import (
     Blueprint,
@@ -53,7 +54,18 @@ QUICK_TRANSFER_NOTE = "快捷转账实验"
 # transfer history itself says which attack produced the entry ("S5
 # frame-busting"). Anything that does not match the tag shape is ignored.
 NOTE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$")
+AUDIT_RUN_PATTERN = re.compile(r"^[a-f0-9]{32}$")
 REAUTH_SESSION_KEY = "victim_auth_at"
+
+
+def _audit_run_id() -> str | None:
+    marker = request.form.get("audit_run_id") or request.args.get("lab_run", "")
+    return marker if AUDIT_RUN_PATTERN.fullmatch(marker) else None
+
+
+@lab_blueprint.context_processor
+def audit_context() -> dict[str, str | None]:
+    return {"audit_run_id": _audit_run_id()}
 
 
 def _defense() -> DefenseProfile:
@@ -116,7 +128,16 @@ def gate_reauthentication():  # type: ignore[no-untyped-def]
     if request.endpoint == "victim_lab.reauth":
         return None
     if _reauthentication_expired():
-        return redirect(url_for("victim_lab.reauth", next=request.full_path))
+        target = request.full_path
+        marker = _audit_run_id()
+        if marker:
+            parts = urlsplit(target)
+            query = [(key, value) for key, value in parse_qsl(parts.query) if key != "lab_run"]
+            query.append(("lab_run", marker))
+            target = urlunsplit(
+                (parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+            )
+        return redirect(url_for("victim_lab.reauth", next=target))
     return None
 
 
@@ -228,6 +249,7 @@ def quick_transfer():  # type: ignore[no-untyped-def]
                 recipient_name,
                 Decimal(amount_cents) / 100,
                 ledger_note,
+                audit_run_id=_audit_run_id(),
             )
         except BusinessRuleError as exc:
             flash(str(exc), "error")
@@ -306,7 +328,9 @@ def quick_grant():  # type: ignore[no-untyped-def]
                 confirm_token=_issue_confirmation_token("quick_grant"),
             )
 
-        grant = create_grant(current_user, client_name, "profile:read")
+        grant = create_grant(
+            current_user, client_name, "profile:read", audit_run_id=_audit_run_id()
+        )
         record_audit(
             "lab.quick_grant.executed",
             "success",

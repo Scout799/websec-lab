@@ -27,7 +27,7 @@
   <body>
     <header class="site-header">
       <a class="brand" href="{{ url_for('victim.index') }}">
-        <span class="brand-mark"></span>
+        <span class="brand-mark" aria-hidden="true">B</span>
         <span class="brand-text">银行<small>WebSec 实验环境</small></span>
       </a>
       {% if current_user.is_authenticated %}

@@ -12,12 +12,15 @@ from __future__ import annotations
 import base64
 import json
 import uuid
+from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from websec_lab.auditor.analyzer import AnalysisResult, analyze_response
+from websec_lab.auditor.diagnosis import diagnose_report
 from websec_lab.auditor.dynamic.models import DynamicAuditResult
 from websec_lab.auditor.dynamic.runner import (
     DynamicAuditConfig,
@@ -25,22 +28,48 @@ from websec_lab.auditor.dynamic.runner import (
     StateCheckConfig,
     run_dynamic_audit,
 )
+from websec_lab.auditor.evidence import build_evidence_view
 from websec_lab.auditor.fetch import fetch_response
 from websec_lab.auditor.headers import HeaderMap
 from websec_lab.auditor.origins import parse_origin
+from websec_lab.auditor.scenario_analysis import (
+    analyze_scenario,
+    cursor_misdirection_verified,
+    window_isolation_verified,
+)
+from websec_lab.auditor.scenarios import SCENARIOS
 from websec_lab.transport import local_get
 
 VERDICT_LABELS = {
-    "vulnerable": "本次测试已验证敏感操作被触发",
-    "protected": "本次测试来源的 iframe 嵌入被浏览器阻断",
-    "partial": "页面可嵌入，本次点击未触发敏感操作，原因尚未确定",
-    "embeddable": "页面可嵌入，尚未验证敏感操作是否可被触发",
-    "inconclusive": "证据不足，无法下结论",
+    "vulnerable": "已触发敏感操作",
+    "protected": "浏览器已阻止嵌入",
+    "partial": "嵌入成功，未触发敏感操作",
+    "embeddable": "嵌入成功，待验证业务影响",
+    "inconclusive": "结果待确认",
+    "interaction_hijacked": "已验证光标错位点击",
+    "interaction_observed": "已记录光标对照结果",
+    "framing_observed": "已完成嵌入检测",
+    "window_observed": "已记录双窗口操作",
+    "window_isolated": "已观察到窗口联系隔离",
 }
 
 
 def _utc_now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _public_analysis(analysis: dict[str, object]) -> dict[str, object]:
+    """Keep policy attributes while omitting response cookie credentials."""
+
+    result = deepcopy(analysis)
+    for name in list(result.get("headers") or {}):
+        if name.lower() in {"set-cookie", "cookie", "authorization", "proxy-authorization"}:
+            result["headers"][name] = ["[redacted]"]
+    for cookie in result.get("cookies") or []:
+        raw = str(cookie.get("raw") or "")
+        pair, separator, attributes = raw.partition(";")
+        cookie["raw"] = f"{pair.partition('=')[0]}=[redacted]{separator}{attributes}"
+    return result
 
 
 @dataclass(slots=True)
@@ -56,21 +85,28 @@ class CombinedReport:
     evidence: dict[str, str] = field(default_factory=dict)  # name -> path
     signals: dict[str, object] = field(default_factory=dict)
     run_conditions: dict[str, object] = field(default_factory=dict)
+    diagnosis: dict[str, object] = field(default_factory=dict)
+    scenario_analysis: dict[str, object] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, object]:
-        return {
+        payload = {
             "run_id": self.run_id,
             "target_url": self.target_url,
             "created_at": self.created_at,
             "run_conditions": dict(self.run_conditions),
-            "static": self.static,
-            "probe_static": self.probe_static,
+            "static": _public_analysis(self.static),
+            "probe_static": _public_analysis(self.probe_static),
             "dynamic": self.dynamic,
             "consistency": dict(self.consistency),
             "overall": dict(self.overall),
             "evidence": dict(self.evidence),
             "signals": self.signals,
         }
+        payload["diagnosis"] = dict(self.diagnosis) if self.diagnosis else diagnose_report(payload)
+        payload["scenario_analysis"] = (
+            dict(self.scenario_analysis) if self.scenario_analysis else analyze_scenario(payload)
+        )
+        return payload
 
 
 def _static_framing_verdict(static: AnalysisResult) -> str | None:
@@ -135,6 +171,9 @@ def run_combined_audit(
     harness_port: int = 0,
     probe_origin: str | None = None,
     scenario: str = "overlay",
+    progress: Callable[[str], None] | None = None,
+    collect_signals: bool | None = None,
+    trace: bool = False,
 ) -> CombinedReport:
     """Run static + dynamic audits on one target and merge the evidence."""
 
@@ -142,6 +181,8 @@ def run_combined_audit(
     report = CombinedReport(run_id=run_id, target_url=target_url)
 
     # ---- static pass (M6) ----
+    if progress is not None:
+        progress("static")
     fetched = fetch_response(target_url)
     static_result = analyze_response(
         headers=fetched.headers,
@@ -169,6 +210,8 @@ def run_combined_audit(
             harness_port=harness_port,
             probe_origin=probe_origin,
             scenario=scenario,
+            progress=progress,
+            trace=trace,
         )
         if evidence_root is not None:
             config.evidence_root = evidence_root
@@ -179,8 +222,9 @@ def run_combined_audit(
 
     dynamic_verdict = None
     click_triggered: bool | None = None
-    if dynamic_result is not None and dynamic_result.framing is not None:
-        dynamic_verdict = dynamic_result.framing.verdict
+    if dynamic_result is not None:
+        if dynamic_result.framing is not None:
+            dynamic_verdict = dynamic_result.framing.verdict
         if dynamic_result.clickjacking is not None:
             click_triggered = dynamic_result.clickjacking.sensitive_action_triggered
 
@@ -233,6 +277,56 @@ def run_combined_audit(
         if errors
         else _overall_verdict(probe_verdict, dynamic_verdict, click_triggered)
     )
+    scenario_observations = (report.dynamic or {}).get("scenario_evidence") or {}
+    if not scenario_observations:
+        scenario_observations = ((report.dynamic or {}).get("clickjacking") or {}).get(
+            "scenario_evidence"
+        ) or {}
+    if scenario == "cursor":
+        click_triggered = None
+        verdict = (
+            "inconclusive"
+            if errors
+            else (
+                "interaction_hijacked"
+                if cursor_misdirection_verified(scenario_observations)
+                else (
+                    "interaction_observed"
+                    if scenario_observations.get("executed") is True
+                    else "inconclusive"
+                )
+            )
+        )
+    elif scenario == "probe":
+        click_triggered = None
+        verdict = (
+            "framing_observed"
+            if not errors and dynamic_verdict in {"allowed", "blocked"}
+            else "inconclusive"
+        )
+    elif scenario == "window":
+        # Frame headers do not protect a top-level window. Keep that background
+        # observation separate from this scenario's actual operation outcome.
+        verdict = (
+            "inconclusive"
+            if errors
+            else (
+                "vulnerable"
+                if click_triggered is True
+                else (
+                    "window_isolated"
+                    if window_isolation_verified(scenario_observations)
+                    else (
+                        "window_observed"
+                        if scenario_observations.get("executed") is True
+                        else "inconclusive"
+                    )
+                )
+            )
+        )
+    if scenario in {"cursor", "window"}:
+        report.consistency["agree"] = None
+        report.consistency["note"] = "此场景不通过普通 iframe 完成操作，嵌入策略作为环境信息。"
     session_status = None
     if dynamic_result is not None:
         session_status = dynamic_result.session_status
@@ -245,13 +339,25 @@ def run_combined_audit(
         "clickjacking_triggered": click_triggered,
         "session_status": session_status,
         "scope": "仅针对报告中的实际来源、浏览器及本次测试操作，不代表所有攻击均已排除",
+        "business_applicable": SCENARIOS.get(scenario, {}).get("requires_business", True),
+        "embedding_applicable": scenario not in {"cursor", "window"},
     }
     # Round-1 §1: the report header carries the complete run conditions.
     report.run_conditions = {
         "target_url": target_url,
+        "kind": (
+            "interaction"
+            if scenario == "cursor"
+            else "framing" if scenario == "probe" else "attack"
+        ),
+        "scenario": scenario,
+        "click_requested": click,
+        "trace_requested": trace,
         "final_url": (
             dynamic_result.final_url if dynamic_result is not None else fetched.final_url
         ),
+        "final_url_stage": dynamic_result.final_url_stage if dynamic_result is not None else None,
+        "login_final_url": dynamic_result.login.final_url if dynamic_result is not None else None,
         "requested_ancestor": ancestors[0] if ancestors else None,
         "actual_probe_origin": probe_origin,
         "source_matches_request": (
@@ -284,7 +390,7 @@ def run_combined_audit(
 
     # Round-3 §2: dual-channel collection state, four distinct values.
     marker = parse_qs(urlsplit(target_url).query).get("lab_run", [""])[0]
-    if not marker or state_check is None:
+    if collect_signals is False or not marker or state_check is None:
         report.signals = {"collection_status": "not_collected"}
     else:
         try:
@@ -295,9 +401,11 @@ def run_combined_audit(
             )
             response.raise_for_status()
             payload = response.json()
-            payload["collection_status"] = (
-                "collected" if payload.get("event_count") else "collected_empty"
-            )
+            events = payload.get("events")
+            if not isinstance(events, list):
+                raise ValueError("信号接口返回的 events 格式不正确")
+            payload["event_count"] = len(events)
+            payload["collection_status"] = "collected" if events else "collected_empty"
             payload["run_marker"] = marker
             report.signals = payload
         except Exception as exc:
@@ -305,6 +413,8 @@ def run_combined_audit(
                 "collection_status": "failed",
                 "error": str(exc)[:300],
             }
+    if progress is not None:
+        progress("report")
     return report
 
 
@@ -344,8 +454,11 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
     if conditions:
         lines.append("## 本次运行条件")
         lines.append("")
+
         lines.append(f"- 目标 URL：`{conditions.get('target_url')}`")
         lines.append(f"- 实际最终 URL：`{conditions.get('final_url') or '—'}`")
+        lines.append(f"- 最终地址检查阶段：{conditions.get('final_url_stage') or '—'}")
+        lines.append(f"- 登录最终地址：`{conditions.get('login_final_url') or '—'}`")
         lines.append(f"- 请求嵌入来源：`{conditions.get('requested_ancestor') or '—'}`")
         lines.append(f"- 实际测试来源：`{conditions.get('actual_probe_origin') or '—'}`")
         match = conditions.get("source_matches_request")
@@ -378,6 +491,35 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
             )
         lines.append("")
 
+    scenario_view = analyze_scenario(report)
+    lines.extend(
+        [
+            "## 场景专项分析",
+            "",
+            f"- 场景：{scenario_view['label']}",
+            f"- 实现方式：{scenario_view['mechanism']}",
+            f"- 输入方式：{scenario_view['input_label']}",
+            f"- 执行页面：{scenario_view.get('source_url') or '未记录'}",
+            f"- 观察结论：{scenario_view['conclusion']}",
+            "",
+        ]
+    )
+    for check in scenario_view["checks"]:
+        lines.append(f"- {check['label']}：{check['status_label']}。{check['detail']}")
+    for measurement in scenario_view["metrics"]:
+        lines.append(f"- {measurement['label']}：{measurement['value']}")
+    if scenario_view["steps"]:
+        lines.extend(
+            ["", "| 步骤 | 实际目标 | 输入 | 可信原生事件 | 命中一致 |", "|---|---|---|---|---|"]
+        )
+        for step in scenario_view["steps"]:
+            lines.append(
+                f"| {step['index']} | {step.get('target_url') or '未记录'} | "
+                f"{step.get('input_kind') or '未记录'} | {step.get('trusted')} | "
+                f"{step.get('hit_match')} |"
+            )
+    lines.append("")
+
     lines.append("## 三类结果")
     lines.append("")
     session_status = overall.get("session_status")
@@ -399,6 +541,10 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
             else "未知（已点击）" if click_payload.get("clicked") else "未执行"
         )
     )
+    if not SCENARIOS.get(scenario_view["scenario"], {}).get("requires_business", True):
+        business_label = (
+            "不适用（交互验证）" if scenario_view["mode"] == "interaction" else "不执行业务操作"
+        )
     lines.append("| 嵌入（静态） | 嵌入（动态） | 会话 | 业务验证 |")
     lines.append("|---|---|---|---|")
     lines.append(
@@ -424,9 +570,25 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
                 f"{item.get('client_name')} · {item.get('scope')}"
             )
             lines.append(grant_line)
-        lines.append("- 归因依据：仅统计本次点击前后快照之间新增/移除的记录 ID。")
+        if delta.get("attribution_basis") == "audit_run_id":
+            lines.append(f"- 归因编号：`{delta.get('audit_run_id')}`")
+            lines.append(
+                f"- 本次关联转账 {len(delta.get('attributed_transfers') or [])} 笔，"
+                f"关联授权 {len(delta.get('attributed_grants') or [])} 项。"
+            )
+            lines.append(
+                f"- 同期未关联转账 {len(delta.get('unrelated_transfers') or [])} 笔，"
+                f"未关联授权 {len(delta.get('unrelated_grants') or [])} 项。"
+            )
+        else:
+            lines.append("- 归因依据：旧版隔离验证窗口，未提供操作关联编号。")
         lines.append("")
 
+    explanation = diagnose_report(report)
+    lines.extend(["## 结果原因", "", f"- {explanation['label']}", ""])
+    lines.extend(f"- {item}" for item in explanation.get("explanations", []))
+    lines.append(f"- 下一步：{explanation.get('next_action', '')}")
+    lines.append("")
     lines.append("## 静态 / 动态一致性")
     lines.append("")
     lines.append("| 静态判定 | 动态判定 | 一致 |")
@@ -463,6 +625,8 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
         )
     for error in dynamic.get("errors") or []:
         lines.append(f"- 动态审计错误：{error}")
+    for warning in dynamic.get("warnings") or []:
+        lines.append(f"- 附加检查警告：{warning}")
     if not framing and not click and not dynamic.get("errors"):
         lines.append("未取得动态审计结果。")
     lines.append("")
@@ -549,13 +713,33 @@ def _render_html(report: CombinedReport) -> str:
     from jinja2 import Environment, FileSystemLoader, select_autoescape
 
     templates_dir = Path(__file__).resolve().parents[1] / "templates"
+    audit_ui_css = (templates_dir.parent / "static" / "css" / "audit-ui.css").read_text(
+        encoding="utf-8"
+    )
     env = Environment(
         loader=FileSystemLoader(str(templates_dir)),
         autoescape=select_autoescape(["html"]),
     )
+    env.policies["json.dumps_kwargs"] = {"sort_keys": True, "ensure_ascii": False}
     template = env.get_template("auditor/report.html")
 
     dynamic = report.dynamic or {}
+    proof = build_evidence_view(report)
+    timeline = []
+    evidence_dir = dynamic.get("evidence_dir")
+    root = Path(evidence_dir).resolve() if evidence_dir else None
+    for recorded in proof.get("timeline") or []:
+        if not isinstance(recorded, dict):
+            continue
+        event = dict(recorded)
+        screenshot = event.get("screenshot")
+        if screenshot and root is not None:
+            candidate = Path(screenshot)
+            if not candidate.is_absolute():
+                candidate = root / candidate
+            if candidate.resolve().is_relative_to(root):
+                event["image"] = _image_data_uri(str(candidate))
+        timeline.append(event)
     screenshots = {
         "framing_probe": _image_data_uri(report.evidence.get("framing_probe.png", "")),
         "clickjacking_before": _image_data_uri(report.evidence.get("clickjacking_before.png", "")),
@@ -571,15 +755,23 @@ def _render_html(report: CombinedReport) -> str:
             console_tail = []
 
     return template.render(
+        audit_ui_css=audit_ui_css,
         report=report,
+        scenario_analysis=analyze_scenario(report),
         static=report.static,
         dynamic=dynamic,
         overall=report.overall,
+        overall_label=VERDICT_LABELS.get(
+            report.overall.get("verdict"), report.overall.get("label", "未判定")
+        ),
         consistency=report.consistency,
         findings=report.static.get("findings") or [],
         matrix=report.static.get("permission_matrix") or [],
         hijack_points=dynamic.get("hijack_points") or [],
         screenshots=screenshots,
         console_tail=console_tail,
+        proof=proof,
+        diagnosis=diagnose_report(report),
+        timeline=timeline,
         risk=report.overall.get("static_risk") or {},
     )

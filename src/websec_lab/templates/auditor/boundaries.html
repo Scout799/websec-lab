@@ -1,0 +1,92 @@
+{% extends "audit_base.html" %}
+{% block title %}规范边界与 SameSite 实验 · WebSec{% endblock %}
+{% block content %}
+<main class="boundary-shell">
+  <header class="page-heading boundary-page-heading"><div><p class="page-kicker">浏览器行为实验</p><h1>规范边界与 SameSite 实验</h1>
+  <p class="page-description">对照规范预期，观察页面嵌入、跨站会话和第三方 Cookie 的实际表现。</p></div>
+  {% if job %}<a class="page-action" href="{{ url_for('audit_boundaries.boundary_home') }}">新建实验 <span aria-hidden="true">↗</span></a>{% endif %}</header>
+  {% if error %}<p class="boundary-error">{{ error }}</p>{% endif %}
+  {% if job %}
+  <section class="boundary-card" id="boundary-progress" data-job-id="{{ job.job_id }}">
+    <div class="boundary-heading"><h2>任务 <code>{{ job.job_id }}</code></h2><span id="job-status">{{ job.status }}</span></div>
+    <p id="job-detail">已完成 {{ job.completed }}/{{ job.total }}</p>
+    <progress id="job-progress" value="{{ job.completed }}" max="{{ job.total }}"></progress>
+    <p id="current-case" class="muted">{{ job.get('current_case', '') }}</p>
+    <p class="muted">每个用例使用独立数据。取消任务会在当前用例结束后停止，保留已完成的结果。</p>
+    <p id="job-error" class="boundary-error">{{ job.error or '' }}</p>
+    <div class="actions"><a href="{{ url_for('audit_boundaries.boundary_download',identifier=job.job_id,format='json') }}">下载结果 JSON</a><a href="{{ url_for('audit_boundaries.boundary_download',identifier=job.job_id,format='csv') }}">下载结果 CSV</a>
+    <form id="cancel-form" method="post" action="{{ url_for('audit_boundaries.boundary_cancel',identifier=job.job_id) }}"><button>取消剩余用例</button></form></div>
+  </section>
+  <section class="boundary-card"><h2>规范预期与实际观察</h2>
+    <p class="muted">按用例核对预期与观察；未知和执行异常单独统计。</p>
+    <div class="boundary-summary" id="job-summary"></div>
+    <div class="table-scroll"><table><thead><tr><th>用例 / 浏览器</th><th>预先规范预期</th><th>静态预测 / 浏览器实际</th><th>结论</th><th>证据</th></tr></thead><tbody id="boundary-rows"></tbody></table></div>
+    <details><summary>展开分层评价与统计口径</summary><pre id="job-metrics"></pre></details>
+  </section>
+  <section class="boundary-card" id="case-detail" hidden><h2>用例原始证据</h2><p id="case-rule"></p><div id="case-images" class="case-images"></div><pre id="case-json"></pre></section>
+  {% else %}
+  <section class="boundary-card">
+    <div class="boundary-heading"><h2>环境检查</h2><span class="environment-tag">{{ 'HTTPS 已配置' if preflight.certificates_ready else 'HTTP 可用' }}</span></div><p>{{ preflight.certificate_note }}</p>
+    <p class="muted">HTTP 套件可直接运行。SameSite 实验使用 HTTPS，需要本机已信任的实验室证书。</p>
+    {% if not preflight.certificates_ready %}<details><summary>HTTPS 初始化命令（在项目根目录执行）</summary><pre>{{ preflight.setup_commands|join('\n') }}</pre><p class="muted">初始化信任由你在本机确认；本实验页只读取已有证书。</p></details>{% endif %}
+  </section>
+  <form class="boundary-card boundary-form" method="post" action="{{ url_for('audit_boundaries.boundary_submit') }}">
+    <h2>配置实验</h2>
+    <label>套件<select name="suite"><option value="framing">HTTP framing 规范套件</option><option value="cookies"{% if not preflight.certificates_ready %} disabled{% endif %}>HTTPS SameSite / 第三方 Cookie</option><option value="both"{% if not preflight.certificates_ready %} disabled{% endif %}>两类套件</option></select></label>
+    <fieldset><legend>浏览器 · Chrome / Edge</legend>{% for browser in preflight.browsers %}<label class="check"><input type="checkbox" name="browsers" value="{{ browser.channel }}"{% if loop.first %} checked{% endif %}>{{ browser.name }}</label>{% else %}<p class="boundary-error">未找到浏览器，请安装 Chrome / Edge 或 Playwright Chromium。</p>{% endfor %}</fieldset>
+    <fieldset><legend>Framing 规范案例</legend>{% for key,case in preflight.framing_cases.items() %}<label class="check"><input type="checkbox" name="framing_cases" value="{{ key }}" checked>{{ case.label }} · 预期 {{ case.expected }}</label>{% endfor %}</fieldset>
+    <fieldset><legend>HTTPS Cookie 配置（Chrome / Edge）</legend>{% for value in ['strict','lax','none'] %}<label class="check"><input type="checkbox" name="cookie_profiles" value="{{ value }}" checked>SameSite={{ value|capitalize }} + Secure</label>{% endfor %}</fieldset>
+    <fieldset><legend>来源关系</legend><label class="check"><input type="checkbox" name="relations" value="same-site" checked>same.victim.test：同站不同源</label><label class="check"><input type="checkbox" name="relations" value="cross-site" checked>attacker.test：跨站</label></fieldset>
+    <fieldset><legend>第三方 Cookie 策略</legend><label class="check"><input type="checkbox" name="cookie_policies" value="allow" checked>本次浏览器允许</label><label class="check"><input type="checkbox" name="cookie_policies" value="block">本次浏览器限制</label></fieldset>
+    <label>重复次数<input name="repeats" type="number" min="1" max="3" value="1"></label>
+    <div class="boundary-submit"><p class="muted">每批最多 {{ preflight.max_cases }} 例，每例使用独立浏览器会话。</p><button type="submit">运行边界实验</button></div>
+  </form>
+  {% endif %}
+  {% if recent %}<section class="boundary-card"><h2>历史任务</h2><ul>{% for entry in recent %}<li><a href="{{ url_for('audit_boundaries.boundary_job',identifier=entry.job_id) }}">{{ entry.job_id }}</a> · {{ entry.suite }} · {{ entry.status }} · {{ entry.completed }}/{{ entry.total }}</li>{% endfor %}</ul></section>{% endif %}
+</main>
+{% if job %}
+<script>
+(() => {
+  const jobId = {{ job.job_id|tojson }};
+  const rowsNode=document.getElementById('boundary-rows');
+  const terminal=['done','partial','failed','cancelled','interrupted'];
+  const labels={pass:'符合规范预期',mismatch:'与预期不同',unknown:'证据不足',error:'执行异常'};
+  function cell(text){ const td=document.createElement('td');td.textContent=text;return td; }
+  function evidenceLink(row,name,label){ const a=document.createElement('a');a.textContent=label;a.href='/audit/boundaries/'+jobId+'/evidence/'+row.case_id+'/'+name;return a; }
+  function showCase(row){
+    document.getElementById('case-detail').hidden=false;
+    document.getElementById('case-json').textContent=JSON.stringify(row,null,2);
+    document.getElementById('case-rule').textContent=row.reference?.rule||'';
+    const node=document.getElementById('case-images');node.replaceChildren();
+    const images=row.suite==='framing'?['framing.png']:['session.png','before-click.png','after-click.png'];
+    images.forEach(name=>{const figure=document.createElement('figure');const image=document.createElement('img');image.src=evidenceLink(row,name,'').href;image.alt=name;image.onerror=()=>figure.remove();const caption=document.createElement('figcaption');caption.textContent=name;figure.append(image,caption);node.append(figure);});
+    document.getElementById('case-detail').scrollIntoView({behavior:'smooth'});
+  }
+  function render(state){
+    document.getElementById('job-status').textContent=state.status;
+    document.getElementById('job-detail').textContent='已完成 '+state.completed+'/'+state.total;
+    document.getElementById('job-progress').value=state.completed;
+    document.getElementById('current-case').textContent=state.current_case||'';
+    document.getElementById('job-error').textContent=state.error||'';
+    document.getElementById('cancel-form').hidden=terminal.includes(state.status);
+    const summary=state.summary||{};
+    document.getElementById('job-summary').textContent='符合预期 '+(summary.passed||0)+' · 与预期不同 '+(summary.mismatched||0)+' · 未知 '+(summary.unknown||0)+' · 异常 '+(summary.errors||0)+' · 未运行 '+(summary.not_run??state.total);
+    document.getElementById('job-metrics').textContent=JSON.stringify(summary.evaluation||{},null,2);
+    rowsNode.replaceChildren();
+    (state.rows||[]).forEach(row=>{const tr=document.createElement('tr');tr.className='result-'+row.status;
+      const actual=row.suite==='framing'?(row.static_framing||'未知')+' / '+(row.dynamic_framing||row.observed||'未知'):JSON.stringify(row.observed);
+      tr.append(cell((row.label||row.case_id)+' · '+row.browser),cell(typeof row.expected==='string'?row.expected:JSON.stringify(row.expected)),cell(actual),cell(labels[row.status]||row.status));
+      const links=cell('');const button=document.createElement('button');button.type='button';button.textContent='查看证据';button.onclick=()=>showCase(row);links.append(button,evidenceLink(row,'result.json','原始 JSON'));tr.append(links);rowsNode.append(tr);
+    });
+    return terminal.includes(state.status);
+  }
+  let timer;
+  async function poll(){try{const response=await fetch('/audit/boundaries/'+jobId+'/status',{cache:'no-store'});if(!response.ok)throw Error();if(render(await response.json()))clearInterval(timer);}catch(_){document.getElementById('job-error').textContent='任务状态暂时不可达，可刷新重试。';}}
+  timer=setInterval(poll,1500);poll();
+})();
+</script>
+{% endif %}
+<style>
+.boundary-shell{min-width:0;overflow-wrap:anywhere}.boundary-page-heading,.boundary-heading,.boundary-submit{display:flex;align-items:center;justify-content:space-between;gap:20px}.boundary-page-heading{margin-bottom:30px}.boundary-page-heading h1{margin:0 0 10px}.boundary-page-heading .page-kicker{font-size:12px;letter-spacing:.08em;color:var(--muted,#667085);margin:0 0 10px}.boundary-page-heading .page-description{font-size:14px;color:var(--muted,#667085);margin:0}.page-action{white-space:nowrap;padding:9px 13px;border:1px solid var(--line,#e2e6ed);background:#fff;border-radius:7px}.boundary-shell .actions{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:13px}.boundary-card{background:white;border:1px solid var(--line,#e2e6ed);border-radius:10px;padding:26px;margin:22px 0}.boundary-card h2{font-size:18px;margin:0 0 16px}.boundary-heading h2{margin:0}.boundary-heading{margin-bottom:16px}#job-status,.environment-tag{padding:5px 9px;border-radius:5px;background:#f2f4f7;font-size:12px;color:var(--muted,#667085)}.boundary-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}.boundary-form>h2,.boundary-form>label:first-of-type,.boundary-form>fieldset:nth-of-type(2),.boundary-submit{grid-column:1/-1}.boundary-form label{display:grid;gap:8px;font-size:13px}.boundary-form .check{display:flex;align-items:start;gap:9px;margin:10px 0;line-height:1.6}.boundary-form .check input{margin-top:4px;accent-color:var(--accent,#3858d6);flex-shrink:0}.boundary-form fieldset{min-width:0;border:1px solid var(--line,#e2e6ed);border-radius:8px;padding:16px 18px}.boundary-form legend{font-size:13px;font-weight:600;padding:0 7px}.boundary-form select,.boundary-form input[type=number]{padding:10px;max-width:520px}.boundary-shell button{padding:10px 15px;border:1px solid transparent;border-radius:7px;background:var(--accent,#3858d6);color:white;cursor:pointer;font-size:13px}.boundary-shell progress{width:100%;height:7px;accent-color:var(--accent,#3858d6)}.boundary-error{color:#a23f39}.boundary-error:empty{display:none}.boundary-summary{font-size:13px;padding:12px 16px;margin:16px 0;background:#f7f8fa;border:1px solid var(--line,#e2e6ed);border-radius:7px}.boundary-shell table{width:100%;border-collapse:collapse;font-size:13px}.boundary-shell td,.boundary-shell th{text-align:left;vertical-align:top;padding:13px 12px;border-bottom:1px solid var(--line,#e2e6ed);line-height:1.6}.boundary-shell th{font-weight:600;background:#f8f9fb;color:#596578}.table-scroll{overflow-x:auto}.boundary-shell pre{background:#f7f8fa;border:1px solid var(--line,#e2e6ed);border-radius:7px;padding:16px;overflow:auto;max-height:500px;font-size:12px}.result-pass td:nth-child(4){color:#26704c;font-weight:600}.result-mismatch td:nth-child(4){color:#986025;font-weight:600}.result-error td:nth-child(4){color:#a23f39;font-weight:600}.case-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.case-images img{width:100%;border:1px solid var(--line,#e2e6ed);border-radius:6px}.case-images figure{margin:0}.case-images figcaption{font-size:12px;color:var(--muted,#667085);margin-top:6px}.boundary-shell td a{display:block;margin-top:8px}.boundary-shell .muted{color:var(--muted,#667085);font-size:13px;line-height:1.7}.boundary-shell summary{font-size:13px;color:var(--muted,#667085);cursor:pointer}.boundary-submit{border-top:1px solid var(--line,#e2e6ed);padding-top:20px;margin-top:4px}.boundary-submit p{margin:0}.boundary-submit button{white-space:nowrap}.boundary-shell ul{padding:0;list-style:none}.boundary-shell li{padding:12px 0;border-bottom:1px solid var(--line,#e2e6ed);font-size:13px}@media(max-width:760px){.boundary-card{padding:18px}.boundary-form{grid-template-columns:1fr}.boundary-form>label,.boundary-form>fieldset{grid-column:1/-1}.boundary-shell table{min-width:650px}.case-images{grid-template-columns:1fr}.boundary-page-heading,.boundary-submit{align-items:flex-start;flex-direction:column;gap:16px}.boundary-submit button{width:100%}}
+</style>
+{% endblock %}

@@ -4,9 +4,24 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}WebSec Clickjacking Lab{% endblock %}</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/audit-ui.css') }}">
   </head>
-  <body>
+  <body class="audit-app">
+    <header class="audit-topbar">
+      <div class="audit-topbar-inner">
+        <a class="audit-brand" href="/audit" aria-label="WebSec 审计首页">
+          <span class="audit-mark" aria-hidden="true">W</span>
+          <span class="audit-brand-name">WebSec<span class="audit-brand-subtitle">点击劫持实验室</span></span>
+        </a>
+        <nav class="audit-nav" aria-label="审计导航">
+          <a href="/defense"{% if request.path.startswith('/defense') %} aria-current="page"{% endif %}>防御实验台</a>
+          <a href="/audit"{% if request.path == '/audit' or request.path.startswith('/audit/task') %} aria-current="page"{% endif %}>审计</a>
+          <a href="/audit/experiments"{% if request.path.startswith('/audit/experiments') %} aria-current="page"{% endif %}>批量实验</a>
+          <a href="/audit/boundaries"{% if request.path.startswith('/audit/boundaries') %} aria-current="page"{% endif %}>边界实验</a>
+        </nav>
+        <span class="audit-environment"><span aria-hidden="true"></span>本地实验室</span>
+      </div>
+    </header>
     {% block content %}{% endblock %}
   </body>
 </html>

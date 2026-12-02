@@ -1,12 +1,12 @@
 /* Attacker Lab — dark console theme for scenario pages. */
 
 :root {
-  --attacker-bg: #10141c;
-  --attacker-panel: #1a2029;
-  --attacker-border: #2c3542;
-  --attacker-text: #dce3ec;
-  --attacker-muted: #8b97a8;
-  --attacker-accent: #f0a23c;
+  --attacker-bg: #151c28;
+  --attacker-panel: #1d2736;
+  --attacker-border: #334055;
+  --attacker-text: #e3e8f0;
+  --attacker-muted: #a3afc1;
+  --attacker-accent: #b6c4ee;
   --attacker-danger: #e2606b;
   --attacker-ok: #57c481;
 }
@@ -79,7 +79,7 @@ body.attacker-shell {
 .scenario-card {
   background: var(--attacker-panel);
   border: 1px solid var(--attacker-border);
-  border-radius: 10px;
+  border-radius: 8px;
   padding: 18px;
   display: flex;
   flex-direction: column;
@@ -97,6 +97,7 @@ body.attacker-shell {
 }
 
 .scenario-card h2 { margin: 0; font-size: 16px; }
+.scenario-card:hover { border-color: #64789b; }
 .scenario-card p { margin: 0; color: var(--attacker-muted); font-size: 13px; line-height: 1.6; flex: 1; }
 .scenario-actions { display: flex; gap: 10px; }
 
@@ -112,7 +113,7 @@ body.attacker-shell {
   cursor: pointer;
 }
 .attacker-button:hover { border-color: var(--attacker-accent); }
-.attacker-button.primary { background: var(--attacker-accent); border-color: var(--attacker-accent); color: #17130a; font-weight: 700; }
+.attacker-button.primary { background: #3858d6; border-color: #3858d6; color: #fff; font-weight: 600; }
 
 .panel {
   background: var(--attacker-panel);
@@ -390,6 +391,36 @@ code.inline { background: #232b37; padding: 1px 6px; border-radius: 4px; font-si
 }
 .cursor-log.hit { border-color: #2f7d5b; color: #6fdc9b; }
 .cursor-log.warn { border-color: #8a6d2f; color: #e0b45c; }
+
+.cursor-stage[data-cursor-mode="adaptive"] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: clamp(12px, 2vw, 28px);
+  padding: clamp(12px, 3vw, 28px);
+  height: clamp(190px, 52vh, 440px);
+  min-height: 0;
+  cursor: default;
+}
+.cursor-stage[data-cursor-mode="adaptive"] .cursor-decoy,
+.cursor-stage[data-cursor-mode="adaptive"] .cursor-target {
+  position: relative; left: auto; top: auto; transform: none;
+  width: min(100%, 240px); min-width: 0;
+  align-self: center; justify-self: center;
+  padding: 12px; line-height: 1.5;
+  font-size: clamp(12px, 1.2vw, 15px);
+  overflow-wrap: anywhere; cursor: default;
+}
+.cursor-stage[data-cursor-mode="adaptive"] .cursor-target { grid-column: 1; grid-row: 1; }
+.cursor-stage[data-cursor-mode="adaptive"] .cursor-decoy { grid-column: 2; grid-row: 2; }
+.cursor-stage[data-cursor-mode="adaptive"][data-cursor-active="true"],
+.cursor-stage[data-cursor-mode="adaptive"][data-cursor-active="true"] button { cursor: none; }
+.fake-cursor[data-cursor-mode="adaptive"] { margin: 0; background-position: -1px -1px; visibility: hidden; }
+#cursor-hotspot { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+@media (max-width: 640px) {
+  .cursor-stage[data-cursor-mode="adaptive"] { grid-template-columns: minmax(0, 1fr); }
+  .cursor-stage[data-cursor-mode="adaptive"] .cursor-decoy { grid-column: 1; }
+}
 
 /* Post-click verdict card: says which technique this page is and what the
    victim's ledger recorded for this click. Never blocks the click itself. */

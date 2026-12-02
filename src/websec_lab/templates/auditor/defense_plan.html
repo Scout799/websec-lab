@@ -1,0 +1,31 @@
+{% extends 'audit_base.html' %}
+{% block title %}候选防御配置 · WebSec{% endblock %}
+{% block content %}
+<main class="shell plan-shell">
+  <header class="page-heading"><p class="page-kicker">配置验证</p><h1>候选防御配置与验证依据</h1><p class="page-description">查看每项配置的响应头、可用配置文件和对应实验记录。</p></header>
+  <nav class="plan-toolbar"><a href="/audit/experiments/{{ plan.batch_id }}">← 返回本批次结果</a><a href="/audit/experiments/{{ plan.batch_id }}/defense-plan.json">下载配置与验证依据 JSON</a></nav>
+  <details class="plan-context"><summary>配置适用范围与地址映射</summary><p>{{ plan.scope }}</p><p>{{ plan.address_mapping }}</p></details>
+  {% if not plan.complete %}<p class="pending">批次未完整结束，以下配置作为待验证候选展示。</p>{% endif %}
+  {% for proposal in plan.proposals %}
+  <section class="plan-card">
+    <div class="plan-heading"><h2>{{ proposal.profile }}</h2><p class="{{ 'verified' if proposal.eligible else 'pending' }}">{{ '通过测试' if proposal.eligible else '配置待核对' if not proposal.configuration_matches_tests else '等待验证完成' if not plan.complete else '未入选' }}</p></div>
+    <p>{{ proposal.configuration_note }}</p>
+    <h3>响应头</h3><pre>{{ proposal.headers|tojson(indent=2) }}</pre>
+    <details><summary>查看 YAML 配置</summary><pre>{{ proposal.yaml }}</pre></details>
+    <p class="plan-records">验证记录：{% for case in proposal.cases %}{% if case.report_ready %}<a href="/audit/experiments/{{ plan.batch_id }}/case/{{ case.case_id }}">{{ case.case_id }}</a>{% else %}{{ case.case_id }}（无完整报告）{% endif %}{% if not loop.last %}、{% endif %}{% endfor %}</p>
+  </section>
+  {% else %}<p>目前尚无已完成候选的评价结果。</p>{% endfor %}
+  <p>{{ plan.application }}</p>
+</main>
+<style>
+ .plan-shell, .plan-shell * { box-sizing:border-box; }
+ .plan-shell { min-width:0;overflow-wrap:anywhere; }
+ .plan-shell .page-heading {margin-bottom:26px;}.plan-shell .page-kicker {font-size:12px;color:var(--muted,#667085);letter-spacing:.08em;margin:0 0 10px;}.plan-shell .page-description {font-size:14px;color:var(--muted,#667085);margin:10px 0 0;}
+ .plan-card { background:#fff;border:1px solid var(--line,#e2e6ed);border-radius:10px;margin:22px 0;padding:26px; }
+ .plan-heading {display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:16px;}.plan-heading h2,.plan-heading p{margin:0;}.plan-heading p{font-size:12px;padding:5px 10px;border-radius:5px;}
+ .plan-shell pre { background:#f7f8fa;color:#344054;border:1px solid var(--line,#e2e6ed);padding:18px;border-radius:7px;overflow:auto;max-height:440px;font-size:12px; }
+ .plan-shell .verified { color:#26704c;background:#eaf5ef; }.plan-shell .pending { color:#986025;background:#faf4e5; }
+ .plan-shell nav.plan-toolbar {display:flex;justify-content:space-between;gap:18px;margin:20px 0;flex-wrap:wrap;font-size:13px;}.plan-shell summary {cursor:pointer;color:var(--muted,#667085);font-size:13px;}.plan-context{padding:16px 20px;background:#fff;border:1px solid var(--line,#e2e6ed);border-radius:8px;}.plan-context p,.plan-records{font-size:13px;color:var(--muted,#667085);}.plan-records{padding-top:18px;border-top:1px solid var(--line,#e2e6ed);margin-bottom:0;}.plan-records a{display:inline-block;margin:4px;}
+ @media(max-width:760px){.plan-card{padding:18px;}.plan-heading{align-items:flex-start;flex-direction:column;gap:10px;}.plan-shell nav.plan-toolbar{flex-direction:column;}}
+</style>
+{% endblock %}

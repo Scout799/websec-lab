@@ -60,6 +60,8 @@ def state(username: str):  # type: ignore[no-untyped-def]
                     "amount_cents": item.amount_cents,
                     "note": item.note,
                     "status": item.status,
+                    "audit_run_id": item.audit_run_id,
+                    "created_at": item.created_at.isoformat(),
                 }
                 for item in transfers
             ],
@@ -69,6 +71,8 @@ def state(username: str):  # type: ignore[no-untyped-def]
                     "client_name": item.client_name,
                     "scope": item.scope,
                     "active": item.active,
+                    "audit_run_id": item.audit_run_id,
+                    "created_at": item.created_at.isoformat(),
                 }
                 for item in grants
             ],

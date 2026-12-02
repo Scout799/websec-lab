@@ -32,12 +32,20 @@
       .visible-frame { position: static !important; width: 90vw !important;
                        height: 80vh !important; z-index: 1; opacity: 1 !important;
                        background: #fff; }
+      body.scroll-test { display:block; height:auto; min-height:220vh; }
+      .scroll-test .stage { display:block; min-height:220vh; height:auto; overflow:visible; }
+      .scroll-intro { max-width:600px; padding:80px 24px 0; margin:0 auto; line-height:1.9; }
+      .scroll-test .decoy-card { position:absolute; top:145vh; left:50%; transform:translateX(-50%); max-width:calc(100vw - 24px); box-sizing:border-box; }
+      .scroll-test #target-frame { position:fixed; display:none; }
+      .tap-test .decoy-card { width:calc(100% - 32px); max-width:340px; box-sizing:border-box; }
+      .tap-test .decoy-button { min-height:52px; min-width:0; width:100%; touch-action:manipulation; }
     </style>
   </head>
-  <body>
+  <body class="{{ 'scroll-test' if variant == 'scroll' else 'tap-test' if variant == 'tap' else '' }}">
     <p class="meta">probe harness · variant={{ variant }} · target host: {{ target_host }}</p>
     <div class="stage" id="stage">
-      {% if variant in ('overlay', 'clip') %}
+      {% if variant == 'scroll' %}<article class="scroll-intro"><h1>继续阅读</h1><p>向下滚动，查看页面底部的内容入口。</p><p>本页记录滚动前后目标控件的位置与覆盖层状态。</p></article>{% endif %}
+      {% if variant in ('overlay', 'clip', 'bust', 'scroll', 'tap') %}
       <div class="decoy-card">
         <h2>恭喜！您已抽中今日专属大奖</h2>
         <p>点击下方按钮立即领取，奖品数量有限。</p>
@@ -46,6 +54,7 @@
       {% endif %}
       {% if variant == 'clip' %}<div class="clip-window" id="clip-window">{% endif %}
       <iframe id="target-frame"
+              {% if variant == 'bust' %}sandbox="allow-forms allow-same-origin"{% endif %}
               class="{{ 'visible-frame' if variant == 'visible' else '' }}"
               title="audit target"
               src="{{ target }}"
@@ -69,6 +78,15 @@
           function align() {
             var stageRect = stage.getBoundingClientRect();
             var decoyRect = decoy.getBoundingClientRect();
+            if ("{{ variant }}" === "scroll") {
+              var visible = decoyRect.top >= 0 && decoyRect.bottom <= innerHeight;
+              frame.style.display = visible ? 'block' : 'none';
+              frame.dataset.scrollActive = visible ? 'true' : 'false';
+              if (!visible) return;
+              frame.style.left = Math.round(decoyRect.left + decoyRect.width / 2 - {{ iframe_w }} / 2) + 'px';
+              frame.style.top = Math.round(decoyRect.top + decoyRect.height / 2 - {{ iframe_h }} / 2) + 'px';
+              return;
+            }
             var cx = decoyRect.left + decoyRect.width / 2 - stageRect.left;
             var cy = decoyRect.top + decoyRect.height / 2 - stageRect.top;
             const clip = document.querySelector('#clip-window');
@@ -84,6 +102,7 @@
           }
           align();
           window.addEventListener("resize", align);
+          window.addEventListener("scroll", align, {passive:true});
           window.addEventListener("pagehide", function () {});
           // 布局稳定兜底：字体就绪与延迟重对齐
           if (document.fonts && document.fonts.ready) {

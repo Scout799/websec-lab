@@ -2,21 +2,19 @@
 
 :root {
   color-scheme: light;
-  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
   color: #172033;
-  background: #eef1f7;
-  --navy: #10254d;
-  --navy-2: #1b3a75;
-  --blue: #245bd7;
-  --gold: #c9a24b;
+  background: #f5f6f8;
+  --navy: #27374f;
+  --navy-2: #34465f;
+  --blue: #3858d6;
+  --gold: #acbbd3;
 }
 
 * { box-sizing: border-box; }
 body {
   margin: 0; min-height: 100vh;
-  background:
-    radial-gradient(1100px 420px at 85% -10%, rgba(36, 91, 215, 0.10), transparent 60%),
-    #eef1f7;
+  background: #f5f6f8;
 }
 a { color: #245bd7; text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -27,17 +25,17 @@ a:hover { text-decoration: underline; }
   min-height: 4.6rem;
   padding: 0.8rem max(1.5rem, calc((100vw - 74rem) / 2));
   display: flex; align-items: center; gap: 2rem;
-  background: linear-gradient(120deg, var(--navy), var(--navy-2));
-  border-bottom: 3px solid var(--gold);
+  background: var(--navy);
+  border-bottom: 3px solid var(--navy);
   position: sticky; top: 0; z-index: 20;
-  box-shadow: 0 0.5rem 1.6rem rgba(16, 37, 77, 0.25);
+  box-shadow: none;
 }
 .brand { display: flex; align-items: center; gap: 0.75rem; color: #fff; font-weight: 750; }
 .brand:hover { text-decoration: none; }
 .brand-mark {
   display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
-  border-radius: 0.7rem; color: var(--navy);
-  background: linear-gradient(135deg, #e7cd8e, var(--gold));
+  border-radius: 0.45rem; color: #fff;
+  background: var(--navy-2);
   font-size: 1.15rem; font-weight: 800;
 }
 .brand-text { display: grid; line-height: 1.15; font-size: 1.12rem; letter-spacing: 0.04em; }
@@ -63,23 +61,23 @@ nav a:hover { color: #fff; text-decoration: none; border-bottom-color: var(--gol
 .button {
   display: inline-flex; align-items: center; justify-content: center; min-height: 2.75rem;
   padding: 0.7rem 1.2rem; border: 1px solid transparent; border-radius: 0.7rem;
-  background: linear-gradient(135deg, #2c66e0, #1c4bbd); color: #fff;
+  background: var(--blue); color: #fff;
   font: inherit; font-weight: 700; cursor: pointer;
-  box-shadow: 0 0.45rem 1.1rem rgba(36, 91, 215, 0.28);
+  box-shadow: none;
 }
 .button:hover { text-decoration: none; filter: brightness(1.07); }
 .button-ghost {
   color: #10254d; background: #fff; border-color: #c8d3e6; box-shadow: none;
 }
 .button-ghost:hover { border-color: var(--gold); }
-.button-danger { border-color: #bd2c3b; background: linear-gradient(135deg, #c93848, #a52231); }
+.button-danger { border-color: #b43c39; background: #b43c39; }
 .button-block { width: 100%; }
 
 /* ---- cards ---- */
 
 .notice-card, .form-card, .table-card, .metric-card, .action-card {
-  background: #fff; border: 1px solid #dfe5ef; border-radius: 1rem;
-  box-shadow: 0 0.8rem 2.2rem rgba(30, 47, 80, 0.07);
+  background: #fff; border: 1px solid #e2e6ed; border-radius: 0.65rem;
+  box-shadow: none;
 }
 .notice-card { padding: 1.3rem 1.5rem; max-width: 40rem; }
 .notice-card p { margin-bottom: 0; color: #647189; }
@@ -112,12 +110,8 @@ input:focus, select:focus { outline: 3px solid rgba(36, 91, 215, 0.18); border-c
 .metric-card strong { font-size: 1.5rem; word-break: break-word; font-variant-numeric: tabular-nums; }
 .metric-card.primary {
   color: #fff; border-color: transparent;
-  background: linear-gradient(135deg, #1b3a75, #245bd7);
+  background: var(--navy);
   position: relative; overflow: hidden;
-}
-.metric-card.primary::after {
-  content: ""; position: absolute; right: -3rem; top: -3rem; width: 9rem; height: 9rem;
-  border-radius: 50%; background: radial-gradient(closest-side, rgba(201, 162, 75, 0.45), transparent);
 }
 .metric-card.primary span { color: #cdd9f4; }
 .action-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 1rem 0 2rem; }

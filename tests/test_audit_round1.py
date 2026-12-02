@@ -38,7 +38,13 @@ def test_console_uses_factory_settings_for_defaults(tmp_path) -> None:  # type: 
     services["attacker"] = replace(
         services["attacker"], port=15200, public_origin="http://127.0.0.1:15200"
     )
-    patched = replace(settings, services=services)
+    patched = replace(
+        settings,
+        services=services,
+        artifact_dir=tmp_path / "artifacts",
+        log_dir=tmp_path / "logs",
+        database_path=tmp_path / "victim.sqlite3",
+    )
     app = create_auditor_app(settings=patched, test_config={"TESTING": True})
     client = app.test_client()
     with client:

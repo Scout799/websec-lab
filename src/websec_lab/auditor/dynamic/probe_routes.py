@@ -15,7 +15,7 @@ from flask import Blueprint, abort, render_template, request
 
 probe_blueprint = Blueprint("probe_harness", __name__, url_prefix="/probe")
 
-ALLOWED_VARIANTS = ("visible", "overlay", "clip")
+ALLOWED_VARIANTS = ("visible", "overlay", "clip", "bust", "scroll", "tap")
 
 
 def _require_local_target(target: str) -> None:

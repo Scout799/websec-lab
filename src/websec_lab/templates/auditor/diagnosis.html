@@ -1,0 +1,40 @@
+{% if diagnosis is defined %}
+<section class="card audit-diagnosis" id="diagnosis-evidence">
+  <h2>原因分析</h2>
+  <div class="diagnosis-summary"><strong>{{ diagnosis.label }}</strong><span class="diagnosis-confidence">{{ diagnosis.confidence_label }}</span></div>
+  <ol class="diagnosis-stages">
+    {% for stage in diagnosis.stages %}
+    <li class="diagnosis-stage diagnosis-{{ stage.status }}">
+      <div class="diagnosis-stage-heading"><span class="diagnosis-index">{{ loop.index }}</span><strong>{{ stage.label }}</strong></div><span class="diagnosis-state">{{ stage.status_label }}</span>
+      <small>{{ stage.detail }}</small>
+    </li>
+    {% endfor %}
+  </ol>
+  {% for explanation in diagnosis.explanations %}<p class="muted">{{ explanation }}</p>{% endfor %}
+  <p class="diagnosis-action"><strong>建议</strong><span>{{ diagnosis.next_action }}</span></p>
+  {% if diagnosis.evidence_refs %}
+  <details><summary>诊断依据</summary><p class="muted">{{ diagnosis.scope }}</p><ul class="muted">
+    {% for ref in diagnosis.evidence_refs %}<li><code>{{ ref }}</code></li>{% endfor %}
+  </ul></details>
+  {% endif %}
+</section>
+<style>
+  .diagnosis-summary { display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:14px; }
+  .diagnosis-confidence { font-size:12px;color:var(--muted,#667085);padding:3px 7px;background:#f0f2f5;border-radius:4px; }
+  .diagnosis-stages { display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;list-style:none;margin:24px 0 18px;padding:0;border:1px solid var(--line,#e2e6ed);border-radius:8px;overflow:hidden; }
+  .diagnosis-stage { border-right:1px solid var(--line,#e2e6ed);padding:16px 14px;font-size:12px;min-width:0;background:#fafbfc; }
+  .diagnosis-stage:last-child { border-right:0; }
+  .diagnosis-stage-heading { display:flex;align-items:center;gap:7px; }
+  .diagnosis-stage-heading strong { font-size:12px;font-weight:600; }
+  .diagnosis-index { display:inline-grid;place-items:center;flex:0 0 20px;height:20px;border-radius:50%;background:#e9edf3;color:#667085;font:600 11px "Segoe UI",sans-serif; }
+  .diagnosis-stage .diagnosis-state { display:block;margin:12px 0 7px;font-weight:600;color:#475467; }
+  .diagnosis-stage small { display:block;color:var(--muted,#667085);line-height:1.7;font-size:11px; }
+  .diagnosis-verified .diagnosis-state { color:var(--ok,#18794e); }
+  .diagnosis-login_failed .diagnosis-state { color:var(--bad,#bd3232); }
+  .diagnosis-unknown .diagnosis-state,.diagnosis-unverified .diagnosis-state { color:var(--warn,#94621b); }
+  .diagnosis-action { display:flex;gap:16px;line-height:1.8;font-size:13px;margin:18px 0 8px;padding:14px 16px;background:#f7f8fa;border-radius:6px; }
+  .diagnosis-action strong { flex:0 0 auto;font-weight:600;color:#344054; }
+  @media(max-width:900px) { .diagnosis-stages { grid-template-columns:repeat(3,minmax(0,1fr)); }.diagnosis-stage { border-bottom:1px solid var(--line,#e2e6ed); } }
+  @media(max-width:600px) { .diagnosis-stages { grid-template-columns:1fr; }.diagnosis-stage { border-right:0; }.diagnosis-stage:last-child { border-bottom:0; }.diagnosis-stage-heading strong { font-size:13px; }.diagnosis-stage small { font-size:12px; } }
+</style>
+{% endif %}

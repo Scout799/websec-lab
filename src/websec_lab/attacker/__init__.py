@@ -54,6 +54,7 @@ def create_app(
 
     app.config.update(
         SERVICE_NAME=service.name,
+        AUDITOR_ORIGIN=resolved_settings.service("auditor").public_origin.rstrip("/"),
         SERVICE_DISPLAY_NAME=service.display_name,
         SERVICE_PURPOSE=service.purpose,
         LAB_ENVIRONMENT=resolved_settings.environment,

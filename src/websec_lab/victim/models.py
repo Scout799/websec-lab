@@ -67,6 +67,7 @@ class Transfer(db.Model):
     amount_cents: Mapped[int] = mapped_column(Integer)
     note: Mapped[str] = mapped_column(String(200), default="")
     status: Mapped[str] = mapped_column(String(20), default="completed", index=True)
+    audit_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(default=utc_now, index=True)
 
     sender: Mapped[User] = relationship(foreign_keys=[sender_id], back_populates="sent_transfers")
@@ -83,6 +84,7 @@ class AuthorizationGrant(db.Model):
     client_name: Mapped[str] = mapped_column(String(80))
     scope: Mapped[str] = mapped_column(String(120))
     active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    audit_run_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
     revoked_at: Mapped[datetime | None] = mapped_column(nullable=True)
 

@@ -6,14 +6,29 @@
 <button id="launch">2. 打开诱导窗口</button><p id="status"></p>
 <script>
 let victimWindow;
+window.__websecWindowAudit = {events: [], target_handle_available: null, focus_requested: false};
+window.recordWindowEvent = (event) => {
+  window.__websecWindowAudit.events.push({...event, timestamp_ms: Date.now()});
+};
 document.querySelector('#prepare').onclick = () => {
   victimWindow = window.open({{ target|tojson }}, 'websec-window-target', 'popup,width=800,height=600');
+  window.recordWindowEvent({type: 'target_open_requested', opened: !!victimWindow});
 };
 window.focusTarget = () => {
-  if (victimWindow && !victimWindow.closed) victimWindow.focus();
+  const available = !!victimWindow && !victimWindow.closed;
+  window.__websecWindowAudit.target_handle_available = available;
+  window.__websecWindowAudit.focus_requested = false;
+  if (available) {
+    victimWindow.focus();
+    window.__websecWindowAudit.focus_requested = true;
+  }
+  window.recordWindowEvent({type: 'focus_target_requested', handle_available: available});
+  return available;
 };
 document.querySelector('#launch').onclick = () => {
-  document.querySelector('#status').textContent = '目标窗口句柄状态：' + (victimWindow?.closed ? '已隔离/关闭' : '可用');
+  const available = !!victimWindow && !victimWindow.closed;
+  window.__websecWindowAudit.target_handle_available = available;
+  document.querySelector('#status').textContent = '目标窗口句柄状态：' + (available ? '可用' : '已隔离/关闭');
   window.open('/window-decoy', 'websec-window-decoy', 'popup,width=800,height=600');
 };
 </script></body></html>

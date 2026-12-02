@@ -100,6 +100,17 @@ def _candidate_browsers(
                 BrowserInstallation("Playwright Firefox", "firefox", executable, "playwright-cache")
             )
             break
+    if os.name == "nt" and cache_enabled:
+        for directory in sorted(cache_root.glob("chromium-*"), reverse=True):
+            for suffix in ("chrome-win64/chrome.exe", "chrome-win/chrome.exe"):
+                executable = directory / suffix
+                if executable.is_file():
+                    candidates.append(
+                        BrowserInstallation(
+                            "Playwright Chromium", "chrome", executable, "playwright-cache"
+                        )
+                    )
+                    break
     if os.name != "nt" and ambient:
         import shutil
 

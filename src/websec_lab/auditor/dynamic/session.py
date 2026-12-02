@@ -110,6 +110,7 @@ class BrowserSession:
         self._context: BrowserContext | None = None
         self._page: Page | None = None
         self._profile_directory: TemporaryDirectory | None = None
+        self._tracing_started = False
 
     @property
     def version(self) -> str:
@@ -167,6 +168,8 @@ class BrowserSession:
             "viewport": {"width": profile["width"], "height": profile["height"]},
         }
         for optional in ("device_scale_factor", "is_mobile", "has_touch", "user_agent"):
+            if optional == "is_mobile" and self.resolved.engine == "firefox":
+                continue
             if optional in profile:
                 context_kwargs[optional] = profile[optional]
         if self.record_video_dir is not None:
@@ -218,10 +221,15 @@ class BrowserSession:
             )
         if self.trace_enabled:
             self._context.tracing.start(screenshots=True, snapshots=True, sources=True)
+            self._tracing_started = True
 
     def close(self) -> None:
         # The trace itself is stopped by the runner so it can point at a file
         # inside the evidence directory; teardown here is best-effort.
+        with suppress(Exception):
+            if self._context is not None and self._tracing_started:
+                self._context.tracing.stop()
+        self._tracing_started = False
         with suppress(Exception):
             if self._context is not None:
                 self._context.close()
@@ -241,6 +249,7 @@ class BrowserSession:
         self._profile_directory = None
 
     def stop_tracing(self, output_path: Path) -> None:
-        if self._context is not None and self.trace_enabled:
+        if self._context is not None and self._tracing_started:
             output_path.parent.mkdir(parents=True, exist_ok=True)
             self._context.tracing.stop(path=str(output_path))
+            self._tracing_started = False

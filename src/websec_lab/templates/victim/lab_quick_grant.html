@@ -66,11 +66,14 @@
       {% elif show_details %}
         <p class="quick-stage-hint">第 1 步 · 授权详情</p>
         <a class="button button-primary"
-           href="{{ url_for('victim_lab.quick_grant') }}?stage=2&client={{ client_name | urlencode }}">进入确认</a>
+           href="{{ url_for('victim_lab.quick_grant') }}?stage=2&client={{ client_name | urlencode }}{% if audit_run_id %}&lab_run={{ audit_run_id }}{% endif %}">进入确认</a>
       {% else %}
         <form method="post"
               action="{{ url_for('victim_lab.quick_grant') }}?client={{ client_name | urlencode }}">
           {{ form.hidden_tag() }}
+          {% if audit_run_id %}
+          <input type="hidden" name="audit_run_id" value="{{ audit_run_id }}">
+          {% endif %}
           {% if confirm_token %}
           <input type="hidden" name="confirm_token" value="{{ confirm_token }}">
           {% endif %}

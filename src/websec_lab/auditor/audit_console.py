@@ -17,6 +17,7 @@ import re
 import uuid
 from contextlib import suppress
 from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from flask import (
     Blueprint,
@@ -29,20 +30,27 @@ from flask import (
     url_for,
 )
 
-from websec_lab.auditor.dynamic.runner import LoginConfig, StateCheckConfig
+from websec_lab.auditor.dynamic.runner import (
+    LoginConfig,
+    StateCheckConfig,
+    shared_target_lock,
+)
+from websec_lab.auditor.fetch import is_local_target
+from websec_lab.auditor.origins import parse_origin
 from websec_lab.auditor.report import (
     run_combined_audit,
     write_html_report,
     write_json_report,
     write_markdown_report,
 )
+from websec_lab.auditor.scenarios import SCENARIOS
 from websec_lab.config import LabSettings
 from websec_lab.transport import is_lab_https, local_get, local_post
 
 console_blueprint = Blueprint("audit_console", __name__)
 
 RUN_ID_PATTERN = re.compile(r"^[0-9a-f]{6,32}$")
-MAX_RECENT = 8
+MAX_RECENT = 30
 DEFENSE_CHOICES = (
     "keep",
     "none",
@@ -53,6 +61,9 @@ DEFENSE_CHOICES = (
     "csp-partner-allowlist",
     "confirm-reconfirm",
     "business-hardened",
+    "frame-busting",
+    "frame-busting-hidden",
+    "coop-same-origin",
 )
 KNOWN_USERS = ("alice", "bob", "merchant")
 AVAILABLE_BROWSERS = ("chrome", "msedge", "firefox")
@@ -143,12 +154,17 @@ def _recent_reports() -> list[dict[str, str]]:
         return []
     entries = []
     for directory in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
-        if not directory.is_dir() or not (directory / "report.html").is_file():
+        if (
+            not directory.is_dir()
+            or not RUN_ID_PATTERN.fullmatch(directory.name)
+            or not (directory / "report.html").is_file()
+        ):
             continue
         entries.append(
             {
                 "run_id": directory.name,
                 "target": _report_field(directory, "target_url"),
+                "scenario": _report_field(directory, "scenario"),
                 "when": _report_field(directory, "created_at"),
             }
         )
@@ -162,6 +178,9 @@ def _report_field(directory: Path, key: str) -> str:
         import json
 
         payload = json.loads((directory / "report.json").read_text(encoding="utf-8"))
+        if key == "scenario":
+            scenario = (payload.get("run_conditions") or {}).get("scenario")
+            return SCENARIOS.get(scenario, {}).get("label") or scenario or "未标记"
         return str(payload.get(key) or "")
     except Exception:  # noqa: BLE001 - listing must not fail the page
         return ""
@@ -175,22 +194,35 @@ def _validate_inputs(
     with_click: bool,
     browsers_raw: str = "",
     viewport: str = "desktop",
+    scenario: str = "overlay",
 ) -> str | None:
     """Check run conditions BEFORE any state-changing step (round-1 §2)."""
 
     if not target:
         return "请填写要审计的目标 URL。"
-    if not (is_lab_https(target) or target.startswith(("http://127.0.0.1", "http://localhost"))):
+    if not is_local_target(target):
         return "审计器只允许本地目标（loopback 或 *.test）。"
-    if ancestor and not (
-        is_lab_https(ancestor) or ancestor.startswith(("http://127.0.0.1", "http://localhost"))
-    ):
+    if ancestor and not is_local_target(ancestor):
         return "嵌入来源必须是本地实验来源（loopback 或 *.test）。"
+    try:
+        for url in (target, ancestor):
+            if url:
+                parts = urlsplit(url)
+                if parts.username is not None or parts.password is not None:
+                    return "实验地址不能包含用户名或密码。"
+                if parts.port is not None and not 1 <= parts.port <= 65535:
+                    return "实验地址端口格式不正确。"
+        if ancestor:
+            parts = urlsplit(ancestor)
+            if parts.path not in ("", "/") or parts.query or parts.fragment:
+                return "嵌入来源只填写协议、主机和端口。"
+    except ValueError:
+        return "实验地址或端口格式不正确。"
     if username and username.lower() not in KNOWN_USERS:
         return f"登录账号必须是本地测试账户之一：{'、'.join(KNOWN_USERS)}。"
     if defense not in DEFENSE_CHOICES:
         return f"未知防御档位：{defense}"
-    if with_click and not username:
+    if with_click and not username and scenario not in {"probe", "cursor"}:
         return "包含坐标点击测试时需要填写登录账号。"
     if browsers_raw:
         for name in browsers_raw.split(","):
@@ -198,6 +230,19 @@ def _validate_inputs(
                 return f"不支持的浏览器：{name.strip()}（可选：chrome、msedge、firefox）"
     if viewport not in VIEWPORT_CHOICES:
         return f"未知视口类型：{viewport}"
+    if scenario not in SCENARIOS:
+        return "请选择已支持的审计场景。"
+    if scenario == "multistep" and urlsplit(target).path != "/lab/quick-transfer":
+        return "多步骤验证的目标应为 /lab/quick-transfer，程序会先验证授权再验证转账。"
+    if scenario in {"cursor", "window"}:
+        if viewport != "desktop":
+            return "光标劫持和双窗口连续点击使用桌面视口；触摸场景请单独选择。"
+        if parse_origin(ancestor or _default_ancestor()) != parse_origin(_default_ancestor()):
+            return "光标劫持和双窗口实验需使用本项目的攻击场景服务来源。"
+        if not with_click:
+            return "光标劫持和双窗口实验需要启用操作验证。"
+    if scenario == "window" and urlsplit(target).path != "/lab/quick-transfer":
+        return "双窗口实验的目标应为 /lab/quick-transfer。"
     return None
 
 
@@ -220,6 +265,7 @@ def _render_form(  # type: ignore[no-untyped-def]
         defense_choices=DEFENSE_CHOICES,
         current_defense=_current_defense(),
         available_browsers=_available_browsers(),
+        scenario_choices=SCENARIOS,
         error=error,
     )
 
@@ -233,18 +279,30 @@ def _available_browsers() -> list[dict[str, str]]:
     for item in discover_browsers():
         if item.channel in AVAILABLE_BROWSERS and item.channel not in found:
             found[item.channel] = {"channel": item.channel, "name": item.name}
-    for channel in AVAILABLE_BROWSERS:
-        found.setdefault(channel, {"channel": channel, "name": channel})
     return list(found.values())
 
 
 @console_blueprint.get("/audit")
 def audit_form():  # type: ignore[no-untyped-def]
     task_id = (request.args.get("task_id") or "").strip()
+    task = None
+    if RUN_ID_PATTERN.fullmatch(task_id):
+        task = _task_queue().get_task(task_id)
+    browser_choices = _available_browsers()
     return render_template(
         "auditor/audit.html",
-        default_target=_default_target(),
-        default_ancestor=_default_ancestor(),
+        default_target=str(task["target"]) if task else _default_target(),
+        default_ancestor=str(task["ancestor"]) if task else _default_ancestor(),
+        default_username=str(task["account"]) if task else "alice",
+        selected_browsers=(
+            task["browsers"] if task else [item["channel"] for item in browser_choices[:1]]
+        ),
+        selected_viewport=str(task["viewport"]) if task else "desktop",
+        selected_scenario=str(task.get("scenario", "overlay")) if task else "overlay",
+        selected_trace=bool(task.get("trace")) if task else False,
+        selected_click=bool(task.get("with_click")) if task else True,
+        selected_signals=bool(task.get("collect_signals")) if task else False,
+        scenario_choices=SCENARIOS,
         default_login_origin=_victim_origin(),
         victim_port=_settings().service("victim").port,
         recent=_recent_reports(),
@@ -252,7 +310,7 @@ def audit_form():  # type: ignore[no-untyped-def]
         active_task_id=task_id if RUN_ID_PATTERN.fullmatch(task_id) else "",
         defense_choices=DEFENSE_CHOICES,
         current_defense=_current_defense(),
-        available_browsers=_available_browsers(),
+        available_browsers=browser_choices,
         error=None,
     )
 
@@ -266,14 +324,38 @@ def _task_queue():  # type: ignore[no-untyped-def]
     return get_queue(_settings().artifact_dir / "auditor-tasks")
 
 
-def _fingerprint(target: str, ancestor: str, username: str, defense: str, click: bool) -> str:
+def _fingerprint(
+    target: str,
+    ancestor: str,
+    username: str,
+    defense: str,
+    click: bool,
+    *,
+    browsers: tuple[str, ...] = ("chrome",),
+    viewport: str = "desktop",
+    enable_signals: bool = False,
+    scenario: str = "overlay",
+    trace: bool = False,
+) -> str:
     import hashlib
 
-    raw = "|".join((target, ancestor, username, defense, "1" if click else "0"))
-    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+    payload = {
+        "target": target,
+        "ancestor": ancestor,
+        "account": username,
+        "defense": defense,
+        "click": click,
+        "browsers": sorted(set(browsers)),
+        "viewport": viewport,
+        "signals": enable_signals,
+        "scenario": scenario,
+        "trace": trace,
+    }
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def _execute_audit(  # type: ignore[no-untyped-def]
+def _execute_audit(
     task_id: str,
     queue,
     password: str = "",
@@ -281,12 +363,19 @@ def _execute_audit(  # type: ignore[no-untyped-def]
     viewport: str = "desktop",
     enable_signals: bool = False,
 ) -> None:
-    """Worker body: run one combined audit and write the three reports.
+    """Keep each shared-target configuration stable for the complete run."""
+    with shared_target_lock():
+        _execute_audit_locked(task_id, queue, password, browsers, viewport, enable_signals)
 
-    The password arrives via closure (not the SQLite task row) so it is
-    never persisted in the state file (round-2 §4 data-minimization).
-    """
 
+def _execute_audit_locked(
+    task_id: str,
+    queue,
+    password: str,
+    browsers,
+    viewport: str,
+    enable_signals: bool,
+) -> None:
     task = queue.get_task(task_id)
     if task is None:
         raise RuntimeError("task record vanished")
@@ -295,6 +384,8 @@ def _execute_audit(  # type: ignore[no-untyped-def]
     username = str(task["account"])
     defense = str(task["defense"])
     with_click = bool(task["with_click"])
+    scenario = str(task.get("scenario", "overlay"))
+    trace = bool(task.get("trace", False))
 
     if defense != "keep":
         queue.set_phase(task_id, "defense")
@@ -305,28 +396,28 @@ def _execute_audit(  # type: ignore[no-untyped-def]
     login = None
     if username and password:
         login = LoginConfig(origin=_victim_origin(), username=username, password=password)
-        queue.set_phase(task_id, "login")
     state_check = None
-    if with_click:
+    if with_click or enable_signals or parse_origin(target) == parse_origin(_victim_origin()):
         state_check = StateCheckConfig(
-            victim_origin=_victim_origin(),
-            username=username or "alice",
-            token=_test_token(),
+            victim_origin=_victim_origin(), username=username or "alice", token=_test_token()
         )
 
-    # Round-3 §1: run the audit once per selected browser. Each run gets its
-    # own report directory (id suffixed when multiple) and its evidence set;
-    # a failed browser is recorded and the remaining results stay viewable.
-    reports: list = []
-    browser_errors: dict[str, str] = {}
-    for index, browser_name in enumerate(browsers or ["chrome"]):
-        queue.set_phase(task_id, "framing")
-        run_target = target
-        if enable_signals and state_check is not None:
-            marker = uuid.uuid4().hex
-            separator = "&" if "?" in target else "?"
-            run_target = f"{target}{separator}lab_run={marker}"
+    results = []
+    reports_root = _reports_root()
+    reports_root.mkdir(parents=True, exist_ok=True)
+    for browser_name in browsers or ("chrome",):
+        result = {"browser": browser_name, "run_id": None, "status": "failed", "error": None}
         try:
+            run_target = target
+            if with_click or enable_signals:
+                parts = urlsplit(target)
+                query = [
+                    (key, value)
+                    for key, value in parse_qsl(parts.query, keep_blank_values=True)
+                    if key != "lab_run"
+                ]
+                query.append(("lab_run", uuid.uuid4().hex))
+                run_target = urlunsplit(parts._replace(query=urlencode(query)))
             report = run_combined_audit(
                 target_url=run_target,
                 ancestors=[ancestor or _default_ancestor()],
@@ -335,59 +426,74 @@ def _execute_audit(  # type: ignore[no-untyped-def]
                 state_check=state_check,
                 browser_channel=browser_name,
                 viewport_profile=viewport,
-                probe_origin=(ancestor or None),
+                probe_origin=ancestor or _default_ancestor(),
+                evidence_root=_settings().artifact_dir / "auditor",
+                collect_signals=enable_signals,
+                scenario=scenario,
+                trace=trace,
+                progress=lambda phase: queue.set_phase(task_id, phase),
             )
-            reports.append(report)
-        except Exception as exc:  # noqa: BLE001 - keep remaining browsers
-            browser_errors[browser_name] = f"{type(exc).__name__}: {exc}"
-        if with_click and index < len(browsers or ["chrome"]) - 1:
-            queue.set_phase(task_id, "click")
+            queue.set_phase(task_id, "report")
+            final_dir = reports_root / report.run_id
+            tmp_dir = reports_root / f".tmp-{report.run_id}"
+            tmp_dir.mkdir()
+            write_json_report(report, tmp_dir / "report.json")
+            write_markdown_report(report, tmp_dir / "report.md")
+            write_html_report(report, tmp_dir / "report.html")
+            tmp_dir.rename(final_dir)
+            result["run_id"] = report.run_id
+            errors = (report.dynamic or {}).get("errors") or []
+            if errors:
+                result["error"] = "; ".join(str(error) for error in errors)[:500]
+            elif enable_signals and report.signals.get("collection_status") == "failed":
+                result["status"] = "partial"
+                result["error"] = (
+                    "信号采集失败：" + str(report.signals.get("error") or "原因未知")[:400]
+                )
+            else:
+                result["status"] = "done"
+        except Exception as exc:  # noqa: BLE001 - retain the other browser results
+            result["error"] = f"{type(exc).__name__}: {exc}"[:500]
+        results.append(result)
+        queue.set_reports(task_id, results)
 
-    if not reports:
-        detail = "; ".join(f"{name}: {error}" for name, error in browser_errors.items())
-        raise RuntimeError(f"所有浏览器均失败：{detail}")
-
-    # Atomic write per report (round-2 §3): temp dir first, rename on success.
-    queue.set_phase(task_id, "report")
-    write_dirs: list[Path] = []
-    for index, report in enumerate(reports):
-        suffix = "" if len(reports) == 1 else f"-{report.dynamic['browser'].get('engine', index)}"
-        final_dir = _reports_root() / f"{report.run_id}{suffix}"
-        tmp_dir = final_dir.parent / f".tmp-{report.run_id}{suffix}"
-        tmp_dir.mkdir(parents=True, exist_ok=True)
-        write_json_report(report, tmp_dir / "report.json")
-        write_markdown_report(report, tmp_dir / "report.md")
-        write_html_report(report, tmp_dir / "report.html")
-        final_dir.mkdir(parents=True, exist_ok=True)
-        for name in ("report.json", "report.md", "report.html"):
-            (tmp_dir / name).rename(final_dir / name)
-        tmp_dir.rmdir()
-        write_dirs.append(final_dir)
-
-    # Multi-browser summaries and per-browser failures surface via the report
-    # files; the first successful run id is the task's canonical run id.
-    queue.set_run_id(task_id, reports[0].run_id)
-    if browser_errors:
-        queue.set_phase(task_id, "failed")
-        raise RuntimeError("部分浏览器失败：" + json.dumps(browser_errors, ensure_ascii=False))
+    succeeded = sum(item["status"] == "done" for item in results)
+    usable = any(item["status"] in {"done", "partial"} for item in results)
+    errors = [f"{item['browser']}: {item['error']}" for item in results if item["error"]]
+    status = "done" if succeeded == len(results) else "partial" if usable else "failed"
+    queue.finish(task_id, status, "；".join(errors)[:1000] or None)
 
 
 @console_blueprint.post("/audit")
 def audit_run():  # type: ignore[no-untyped-def]
     target = (request.form.get("target") or "").strip()
     ancestor = (request.form.get("ancestor") or "").strip()
-    username = (request.form.get("username") or "").strip()
+    username = (request.form.get("username") or "").strip().lower()
     password = (request.form.get("password") or "").strip()
     with_click = request.form.get("click") == "on"
     defense = (request.form.get("defense") or "keep").strip()
-    browsers_raw = (request.form.get("browsers") or "").strip()
     viewport = (request.form.get("viewport") or "desktop").strip()
     enable_signals = request.form.get("signals") == "on"
+    scenario = (request.form.get("scenario") or "overlay").strip()
+    if scenario == "probe":
+        with_click = False
+    if scenario == "tap":
+        viewport = "mobile"
+    trace = request.form.get("trace") == "on"
 
-    browsers = [name.strip() for name in browsers_raw.split(",") if name.strip()] or ["chrome"]
+    browsers = []
+    for field in request.form.getlist("browsers"):
+        for value in field.split(","):
+            name = value.strip()
+            if name and name not in browsers:
+                browsers.append(name)
+    if not browsers:
+        installed = _available_browsers()
+        browsers = [installed[0]["channel"]] if installed else ["chrome"]
+    browsers_raw = ",".join(browsers)
 
     problem = _validate_inputs(
-        target, ancestor, username, defense, with_click, browsers_raw, viewport
+        target, ancestor, username, defense, with_click, browsers_raw, viewport, scenario
     )
     if problem:
         return _render_form(error=problem, target=target, ancestor=ancestor), 400
@@ -397,7 +503,16 @@ def audit_run():  # type: ignore[no-untyped-def]
 
     submission = TaskSubmission(
         fingerprint=_fingerprint(
-            target, ancestor, username, defense, with_click, ",".join(browsers), viewport
+            target,
+            ancestor,
+            username,
+            defense,
+            with_click,
+            browsers=tuple(browsers),
+            viewport=viewport,
+            enable_signals=enable_signals,
+            scenario=scenario,
+            trace=trace,
         ),
         target=target,
         ancestor=ancestor,
@@ -405,12 +520,20 @@ def audit_run():  # type: ignore[no-untyped-def]
         password=password,
         with_click=with_click,
         defense=defense,
+        browsers=tuple(browsers),
+        viewport=viewport,
+        collect_signals=enable_signals,
+        scenario=scenario,
+        trace=trace,
     )
+    app = current_app._get_current_object()
+
+    def execute_task(task_id, task_queue):
+        with app.app_context():
+            _execute_audit(task_id, task_queue, password, tuple(browsers), viewport, enable_signals)
+
     try:
-        task_id, _status = queue.submit(
-            submission,
-            lambda tid, q: _execute_audit(tid, q, password, browsers, viewport, enable_signals),
-        )
+        task_id, _status = queue.submit(submission, execute_task)
     except DuplicateTaskError as exc:
         return (
             _render_form(
@@ -524,3 +647,52 @@ def audit_compare():  # type: ignore[no-untyped-def]
         before_id=before_id,
         after_id=after_id,
     )
+
+
+@console_blueprint.get("/audit/compare/download/<before_id>/<after_id>")
+def audit_compare_download(before_id: str, after_id: str):
+    from io import BytesIO
+
+    from websec_lab.auditor.compare import compare_files, comparison_markdown
+
+    if not all(RUN_ID_PATTERN.fullmatch(value) for value in (before_id, after_id)):
+        abort(404)
+    before = _reports_root() / before_id / "report.json"
+    after = _reports_root() / after_id / "report.json"
+    if not before.is_file() or not after.is_file():
+        abort(404)
+    content = comparison_markdown(compare_files(before, after)).encode("utf-8")
+    return send_file(
+        BytesIO(content),
+        mimetype="text/markdown",
+        as_attachment=True,
+        download_name=f"compare-{before_id}-{after_id}.md",
+    )
+
+
+@console_blueprint.get("/audit/evidence/<run_id>/<name>")
+def audit_evidence(run_id: str, name: str):
+    """Serve only report-referenced screenshots from this app's evidence tree."""
+    allowed = {
+        "framing_probe.png",
+        "clickjacking_before.png",
+        "clickjacking_after.png",
+        "hijack_points.png",
+    }
+    if not RUN_ID_PATTERN.fullmatch(run_id) or name not in allowed:
+        abort(404)
+    report_path = _reports_root() / run_id / "report.json"
+    if not report_path.is_file():
+        abort(404)
+    try:
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        value = report.get("evidence", {}).get(name)
+        if not value:
+            abort(404)
+        path = Path(value).resolve()
+        root = _settings().artifact_dir.resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            abort(404)
+    except (ValueError, OSError, TypeError):
+        abort(404)
+    return send_file(path, mimetype="image/png")

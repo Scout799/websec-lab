@@ -6,44 +6,56 @@
     <title>WebSec 审计报告 · {{ report.run_id }}</title>
     <style>
       :root {
-        --bg: #f4f6f9; --card: #fff; --ink: #1d2b3a; --muted: #64748b;
-        --line: #e2e8f0; --brand: #16325c; --ok: #1c7a3d; --bad: #b3261e;
-        --warn: #9a5b00; --chip: #eef2f7;
+        --bg: #f5f6f8; --card: #fff; --ink: #182333; --muted: #667085;
+        --line: #e2e6ed; --brand: #3858d6; --ok: #18794e; --bad: #bd3232;
+        --warn: #94621b; --chip: #f0f2f5;
       }
       * { box-sizing: border-box; }
-      body { margin: 0; background: var(--bg); color: var(--ink);
+      body { margin: 0; background: var(--bg); color: var(--ink); overflow-wrap: anywhere;
              font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; }
-      .wrap { max-width: 960px; margin: 0 auto; padding: 28px 20px 60px; }
-      header.rpt { background: linear-gradient(135deg, var(--brand), #2f6fdb);
-                   color: #fff; border-radius: 14px; padding: 26px 30px; }
-      header.rpt h1 { margin: 0 0 6px; font-size: 22px; }
-      header.rpt .meta { font-size: 13px; opacity: .85; line-height: 1.8; }
-      .verdict { margin-top: 14px; display: inline-block; padding: 8px 16px;
-                 border-radius: 999px; font-weight: 700; font-size: 14px;
-                 background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.5); }
-      .verdict.vulnerable { background: #fdecec; color: var(--bad); border-color: var(--bad); }
-      .verdict.protected { background: #e8f7ee; color: var(--ok); border-color: var(--ok); }
-      .verdict.partial { background: #fdf6e7; color: var(--warn); border-color: var(--warn); }
-      .verdict.embeddable { background: #fdf6e7; color: var(--warn); }
+      .wrap { max-width: 1240px; margin: 0 auto; padding: 36px 32px 64px; }
+      html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+      code, td, .meta { overflow-wrap: anywhere; }
+      td { vertical-align: top; }
+      header.rpt { padding: 0 0 24px; border-bottom: 1px solid var(--line); }
+      .report-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; }
+      .report-eyebrow { color:var(--muted); font-size:12px; margin:0 0 10px; letter-spacing:.08em; }
+      header.rpt h1 { margin: 0; font-size: 28px; line-height:1.4; letter-spacing:-.04em; font-weight:650; }
+      header.rpt .meta { font-size: 12px; color:var(--muted); line-height: 1.9; margin:14px 0 0; }
+      header.rpt .meta code { color:#344054; }
+      .verdict { margin-top: 28px; flex-shrink:0; display: inline-block; padding: 9px 13px;
+                 border-radius: 6px; font-weight: 600; font-size: 13px;
+                 background: var(--chip); border: 1px solid var(--line); }
+      .verdict.vulnerable { background: #fff1f0; color: var(--bad); border-color: #f1cccc; }
+      .verdict.protected { background: #edf8f1; color: var(--ok); border-color: #cbe8d7; }
+      .verdict.control_pass { background: #edf8f1; color: var(--ok); border-color: #cbe8d7; }
+      .verdict.control_failed { background: #fff7e8; color: var(--warn); border-color: #efddb9; }
+      .verdict.boundary_observed { background: #eef2ff; color: var(--brand); border-color: #d4dcfa; }
+      .verdict.partial { background: #fff7e8; color: var(--warn); border-color: #efddb9; }
+      .verdict.embeddable { background: #fff7e8; color: var(--warn); border-color:#efddb9; }
       .verdict.inconclusive { background: var(--chip); color: var(--muted); border-color: var(--line); }
+      .verdict.interaction_hijacked { background:#fff7e8;color:var(--warn);border-color:#efddb9; }
+      .verdict.interaction_observed,.verdict.framing_observed,.verdict.window_observed { background:#eef2ff;color:var(--brand);border-color:#d4dcfa; }
+      .verdict.window_isolated { background:#edf8f1;color:var(--ok);border-color:#cbe8d7; }
 
-      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+      .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 20px 0; }
       @media (max-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } }
       .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-              padding: 14px 16px; }
+              padding: 18px 20px; }
       .stat .k { font-size: 12px; color: var(--muted); }
-      .stat .v { font-size: 20px; font-weight: 800; margin-top: 4px; }
+      .stat .v { font-size: 21px; font-weight: 650; margin-top: 10px; letter-spacing:-.03em; }
       .stat .v.ok { color: var(--ok); } .stat .v.bad { color: var(--bad); }
       .stat .v.warn { color: var(--warn); }
+      .stat .v.info { color: #17478b; }
 
       section.card { background: var(--card); border: 1px solid var(--line);
-                     border-radius: 12px; padding: 20px 22px; margin-top: 16px; }
-      section.card > h2 { margin: 0 0 12px; font-size: 16px; color: var(--brand); }
+                     border-radius: 10px; padding: 24px; margin-top: 20px; }
+      section.card > h2 { margin: 0 0 18px; font-size: 16px; font-weight:650; color: var(--ink); }
 
       table { width: 100%; border-collapse: collapse; font-size: 13px; }
-      th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+      th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--line); line-height:1.65; }
       th { color: var(--muted); font-weight: 600; }
-      .sev { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+      .sev { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 12px; }
       .sev.high { background: #fdecec; color: var(--bad); }
       .sev.medium { background: #fdf6e7; color: var(--warn); }
       .sev.low { background: var(--chip); color: var(--muted); }
@@ -52,40 +64,184 @@
       .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
       @media (max-width: 760px) { .shots { grid-template-columns: 1fr; } }
       figure { margin: 0; }
-      figure img { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
-      figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+      figure img { width: 100%; display:block; border: 1px solid var(--line); border-radius: 6px; }
+      figcaption { font-size: 12px; color: var(--muted); margin-top: 9px; line-height:1.6; }
 
       pre { background: #0f172a; color: #dbe7f3; padding: 14px; border-radius: 8px;
             font-size: 12px; overflow-x: auto; max-height: 260px; overflow-y: auto; }
-      .muted { color: var(--muted); font-size: 13px; }
+      .muted { color: var(--muted); font-size: 13px; line-height:1.75; }
+      .evidence-nav { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 20px 0 24px; font-size: 13px; }
+      .evidence-nav a { text-decoration:none; padding:6px 0; }
+      .evidence-nav a:hover { text-decoration:underline; text-underline-offset:5px; }
+      .evidence-nav a, a.evidence-download { color: var(--brand); }
+      a.evidence-download { display:inline-block; border:1px solid var(--line); border-radius:6px; padding:8px 12px; font-size:12px; text-decoration:none; background:#fff; margin-top:8px; }
+      a.evidence-download:hover { background:#f5f7ff; border-color:#c6d1fb; }
+      section.proof { border-top: 3px solid var(--brand); }
+      .proof-intro { margin: -6px 0 20px; color:var(--muted); font-size: 13px; line-height: 1.7; }
+      .proof-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+      .proof-grid > div { min-width: 0; }
+      .proof-table th, .proof-table td { padding: 10px 8px; }
+      .proof-table td { font-variant-numeric: tabular-nums; }
+      .proof-table th:first-child { width: 30%; }
+      .proof-record { padding: 14px 16px; margin-top: 14px; background: #f7f8fa; border:1px solid #e9edf3; border-radius: 6px; font-size: 12px; line-height: 1.9; }
+      .proof-record p { margin: 0; }
+      .proof-amount { font-size: 22px; font-weight: 650; letter-spacing:-.03em; }
+      .proof-status { line-height: 1.8; font-size: 12px; color:var(--muted); }
+      .table-scroll { overflow-x: auto; }
+      .request-table { table-layout: fixed; }
+      .request-table th:nth-child(1) { width: 24%; }
+      .request-table th:nth-child(2) { width: 10%; }
+      .request-table th:nth-child(4) { width: 10%; }
+      details { margin-top: 12px; }
+      summary { cursor: pointer; color: #344054; font-size: 13px; font-weight: 500; padding:8px 0; }
+      .missing-evidence { padding: 10px 12px; background: #fdf6e7; border-radius: 8px; font-size: 13px; line-height: 1.7; }
+      @media (max-width: 760px) {
+        .wrap { padding:24px 16px 48px; }
+        header.rpt h1 { font-size:23px; }
+        .report-heading { display:block; }
+        .verdict { margin-top:16px; }
+        section.card { padding:18px 16px; }
+        .proof-grid { grid-template-columns: 1fr; }
+        .request-table { min-width: 620px; }
+      }
+      @media (max-width: 480px) { .grid { grid-template-columns:1fr 1fr; gap:8px; }.stat { padding:14px 12px; }.stat .v { font-size:18px; } }
+      @media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } }
+      @media print { .audit-topbar, .evidence-nav, a.evidence-download { display:none; }.wrap { max-width:none; padding:0; } body { background:#fff; } section.card { break-inside:avoid; } }
       footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 24px; }
     </style>
+    <style>{{ audit_ui_css|default('')|safe }}</style>
   </head>
-  <body>
+  <body class="audit-app audit-report">
+    <div class="audit-topbar">
+      <div class="audit-topbar-inner">
+        <a class="audit-brand" href="/audit"><span class="audit-mark" aria-hidden="true">W</span><span><span class="audit-brand-name">WebSec</span><span class="audit-brand-subtitle">点击劫持实验室</span></span></a>
+        <nav class="audit-nav" aria-label="主导航"><a href="/defense">防御实验台</a><a class="active" aria-current="page" href="/audit">审计</a><a href="/audit/experiments">批量实验</a><a href="/audit/boundaries">边界实验</a></nav>
+      </div>
+    </div>
+    {% set run_kind = report.run_conditions.get('kind', 'attack') %}
+    {% set is_boundary = report.run_conditions.get('source_role') == 'boundary' %}
+    {% set is_control = run_kind in ('legit', 'normal') %}
+    {% set scene = scenario_analysis|default({}) %}
+    {% set is_interaction = scene.get('mode') == 'interaction' %}
+    {% set is_probe = scene.get('mode') == 'framing' %}
+    {% set embedding_applicable = scene.get('scenario') not in ('cursor', 'window') %}
     <div class="wrap">
       <header class="rpt">
+        <div class="report-heading"><div>
+        <p class="report-eyebrow">实验报告 · {{ report.run_id }}</p>
         <h1>WebSec 点击劫持审计报告</h1>
-        <p class="meta">
-          目标：<code>{{ report.target_url }}</code><br>
-          运行编号 {{ report.run_id }} · {{ report.created_at[:19] }} UTC ·
-          静态风险 {{ risk.get("score", "-") }}（{{ risk.get("grade", "-") }}）
-        </p>
+        </div>
         <span class="verdict {{ overall.get('verdict', 'inconclusive') }}">
-          {{ overall.get('label', '未判定') }}
-        </span>
+          {{ overall_label|default(overall.get('label', '未判定')) }}
+        </span></div>
+        <p class="meta">
+          目标：<code>{{ scene.get('source_url') if is_interaction and scene.get('source_url') else report.target_url }}</code><br>
+          {{ report.created_at[:19] }} UTC ·
+          {{ '来源边界对照' if is_boundary else '界面交互验证' if is_interaction else '嵌入检测' if is_probe else '受控双窗口验证' if scene.get('scenario') == 'window' else '合法合作方业务对照' if run_kind == 'legit' else '直接正常业务对照' if run_kind == 'normal' else '诱导点击验证' }}{% if embedding_applicable %} ·
+          静态风险 {{ risk.get("score", "-") }}（{{ risk.get("grade", "-") }}）{% endif %}
+          {% if report.run_conditions.get('environment_label') %}<br>{{ report.run_conditions.environment_label }}{% endif %}
+        </p>
       </header>
+
+      {% if proof is defined %}
+      <nav class="evidence-nav" aria-label="报告证据导航">
+        <a href="#scenario-evidence">场景专项分析</a>
+        <a href="#audit-proof">{{ '交互结果' if is_interaction else '嵌入结果' if is_probe else '业务前后对比' }}</a>
+        <a href="#request-evidence">请求与响应</a>
+        <a href="#screenshot-evidence">浏览器截图</a>
+        <a href="#raw-evidence">原始数据</a>
+        {% if timeline %}<a href="#audit-timeline">过程回放</a>{% endif %}
+        {% if diagnosis is defined %}<a href="#diagnosis-evidence">结果原因</a>{% endif %}
+      </nav>
+
+      {% include 'auditor/scenario_analysis.html' %}
+
+      {% if not is_interaction and not is_probe %}
+      <section class="card proof" id="audit-proof">
+        <h2>业务结果</h2>
+        <p class="proof-intro">{% if is_boundary %}来源边界对照：记录指定来源下的操作结果。{% elif is_control %}正常业务对照：检查合法操作能否完成。{% else %}诱导点击前后的账户数据与关联记录。{% endif %}</p>
+        <div class="proof-grid">
+          <div>
+            <table class="proof-table" aria-label="业务前后对比">
+              <tr><th>业务数据</th><th>操作前</th><th>操作后</th></tr>
+              <tr><th>账户余额</th><td data-testid="balance-before">{{ proof.business.before_balance }}{% if proof.business.before_balance != '未采集' %} 元{% endif %}</td><td data-testid="balance-after">{{ proof.business.after_balance }}{% if proof.business.after_balance != '未采集' %} 元{% endif %}</td></tr>
+              <tr><th>交易记录数</th><td>{{ proof.business.before_transfer_count if proof.business.before_transfer_count is not none else '未采集' }}</td><td>{{ proof.business.after_transfer_count if proof.business.after_transfer_count is not none else '未采集' }}</td></tr>
+              <tr><th>授权记录数</th><td>{{ proof.business.before_grant_count if proof.business.before_grant_count is not none else '未采集' }}</td><td>{{ proof.business.after_grant_count if proof.business.after_grant_count is not none else '未采集' }}</td></tr>
+              <tr><th>余额变化</th><td colspan="2" class="proof-amount">{{ proof.business.delta_balance }}{% if proof.business.delta_balance != '未采集' %} 元{% endif %}</td></tr>
+            </table>
+            {% for item in proof.business.attributed_transfers %}
+            <div class="proof-record" data-testid="attributed-transfer">
+              <p><b>关联转账 #{{ item.id }}</b> · {{ '%.2f'|format(item.amount_cents / 100) }} 元 → {{ item.recipient }}</p>
+              <p>记录时间（UTC）：{{ item.get('created_at') or '未记录' }}</p>
+              <p>业务备注：{{ item.get('note') or '—' }}</p>
+              <p>关联编号：<code>{{ item.get('audit_run_id') or '未记录' }}</code></p>
+            </div>
+            {% endfor %}
+            {% for item in proof.business.attributed_grants %}
+            <div class="proof-record" data-testid="attributed-grant">
+              <p><b>关联授权 #{{ item.id }}</b> · {{ item.client_name }} · {{ item.scope }}</p>
+              <p>记录时间（UTC）：{{ item.get('created_at') or '未记录' }}</p>
+              <p>关联编号：<code>{{ item.get('audit_run_id') or '未记录' }}</code></p>
+            </div>
+            {% endfor %}
+            <p class="proof-status">
+              {% if proof.business.basis == 'audit_run_id' %}
+              关联标识：<code>{{ proof.business.marker }}</code><br>
+              关联转账 {{ proof.business.attributed_transfers|length }} 笔，关联授权 {{ proof.business.attributed_grants|length }} 项；同期其他转账 {{ proof.business.unrelated_transfer_count if proof.business.unrelated_transfer_count is not none else '未采集' }} 笔，其他授权 {{ proof.business.unrelated_grant_count if proof.business.unrelated_grant_count is not none else '未采集' }} 项。
+              {% elif proof.business.basis == 'legacy_window' %}
+              旧版记录：按验证窗口统计，未采集操作关联编号。
+              {% else %}业务关联数据未采集。{% endif %}
+            </p>
+          </div>
+          <div>
+            {% if screenshots.get('hijack_points') or screenshots.get('framing_probe') or screenshots.get('clickjacking_before') %}
+            <figure>
+              <a href="#screenshot-evidence"><img src="{{ screenshots.get('hijack_points') or screenshots.get('framing_probe') or screenshots.get('clickjacking_before') }}" alt="本次审计采集的实际页面截图"></a>
+              <figcaption>{% if screenshots.get('hijack_points') %}目标页面与候选操作位置{% elif screenshots.get('framing_probe') %}目标页面在浏览器中的嵌入状态{% else %}操作前的浏览器画面{% endif %}</figcaption>
+            </figure>
+            {% else %}<p class="missing-evidence">目标页面截图未保存。</p>{% endif %}
+            {% if proof.requests %}
+            {% set submitted = proof.requests[-1] %}
+            <div class="proof-record">
+              <p><b>业务请求</b></p>
+              <p>{{ submitted.method }} · HTTP {{ submitted.status }}</p>
+              <p><code>{{ submitted.url }}</code></p>
+              <p>{{ submitted.timestamp }}</p>
+            </div>
+            {% else %}<p class="muted">业务 POST 请求未记录。</p>{% endif %}
+            <p class="muted">业务是否完成以账户记录为准。</p>
+          </div>
+        </div>
+        <a class="evidence-download" href="{{ proof.download_uri }}" download="{{ proof.download_filename }}">下载本次原始证据 JSON</a>
+      </section>
+      {% else %}
+      <section class="card proof" id="audit-proof">
+        <h2>{{ '交互结果' if is_interaction else '嵌入检测结果' }}</h2>
+        <p class="proof-intro">{{ scene.get('conclusion') }}</p>
+        {% if screenshots.get('clickjacking_before') or screenshots.get('framing_probe') %}<figure><img src="{{ screenshots.get('clickjacking_before') or screenshots.get('framing_probe') }}" alt="{{ scene.get('label') }}的实际浏览器画面"><figcaption>本次运行保存的画面</figcaption></figure>{% endif %}
+        <a class="evidence-download" href="{{ proof.download_uri }}" download="{{ proof.download_filename }}">下载本次原始证据 JSON</a>
+      </section>
+      {% endif %}
+      {% endif %}
+
+      {% if diagnosis is defined %}{% include 'auditor/diagnosis.html' %}{% endif %}
+      {% if timeline %}{% include 'auditor/timeline.html' %}{% endif %}
 
       {% if report.run_conditions %}
       <section class="card">
-        <h2>本次运行条件</h2>
+        <h2>运行配置</h2>
         <table>
+          {% if report.run_conditions.get('environment_label') %}<tr><th>运行环境</th><td>{{ report.run_conditions.environment_label }}</td></tr>{% endif %}
           <tr><th style="width:160px">目标 URL</th><td><code>{{ report.run_conditions.target_url }}</code></td></tr>
-          <tr><th>实际最终 URL</th><td><code>{{ report.run_conditions.final_url or '—' }}</code></td></tr>
+          <tr><th>验证场景</th><td>{{ scene.get('label') or report.run_conditions.get('scenario', '未记录') }} · <code>{{ report.run_conditions.get('scenario', '未记录') }}</code></td></tr>
+          <tr><th>最终 URL</th><td><code>{{ report.run_conditions.final_url or '—' }}</code></td></tr>
+          <tr><th>最终地址检查阶段</th><td>{{ report.run_conditions.get('final_url_stage') or '—' }}</td></tr>
+          <tr><th>登录最终地址</th><td><code>{{ report.run_conditions.get('login_final_url') or '—' }}</code></td></tr>
           <tr><th>请求嵌入来源</th><td><code>{{ report.run_conditions.requested_ancestor or '—' }}</code></td></tr>
           <tr><th>实际测试来源</th><td><code>{{ report.run_conditions.actual_probe_origin or '—' }}</code></td></tr>
           <tr>
             <th>来源一致</th>
-            <td>{% if report.run_conditions.source_matches_request is none %}—（未指定来源，由审计器提供探针）{% elif report.run_conditions.source_matches_request %}✅ 一致{% else %}❌ 不一致{% endif %}</td>
+            <td>{% if report.run_conditions.source_matches_request is none %}自动探针{% elif report.run_conditions.source_matches_request %}一致{% else %}不一致{% endif %}</td>
           </tr>
           {% if report.run_conditions.probe_unavailable_reason %}
           <tr><th>来源未完成验证</th><td class="muted">{{ report.run_conditions.probe_unavailable_reason }}</td></tr>
@@ -103,7 +259,7 @@
           <tr>
             <th>防御配置</th>
             <td>开始时：{{ report.run_conditions.defense_before }}{% if report.run_conditions.defense_after %} · 结束时：{{ report.run_conditions.defense_after }}{% endif %}
-            {% if report.run_conditions.defense_before != report.run_conditions.defense_after %} ⚠️ 运行期间发生变化{% endif %}</td>
+            {% if report.run_conditions.defense_before != report.run_conditions.defense_after %} · 运行期间发生变化{% endif %}</td>
           </tr>
           {% endif %}
         </table>
@@ -113,13 +269,13 @@
       <div class="grid">
         <div class="stat">
           <div class="k">嵌入结果（响应头）</div>
-          <div class="v {{ 'bad' if consistency.get('static_framing') == 'allowed' else 'ok' if consistency.get('static_framing') == 'blocked' else '' }}">
-            {{ consistency.get('static_framing') or '—' }}</div>
+          <div class="v {{ 'info' if is_boundary or run_kind == 'normal' else ('ok' if consistency.get('static_framing') == 'allowed' else 'warn') if is_control else 'bad' if consistency.get('static_framing') == 'allowed' else 'ok' if consistency.get('static_framing') == 'blocked' else '' }}">
+            {{ '不适用' if run_kind == 'normal' or not embedding_applicable else consistency.get('static_framing') or '—' }}</div>
         </div>
         <div class="stat">
-          <div class="k">嵌入结果（真实浏览器）</div>
-          <div class="v {{ 'bad' if consistency.get('dynamic_framing') == 'allowed' else 'ok' if consistency.get('dynamic_framing') == 'blocked' else '' }}">
-            {{ consistency.get('dynamic_framing') or '—' }}</div>
+          <div class="k">嵌入结果（浏览器）</div>
+          <div class="v {{ 'info' if is_boundary or run_kind == 'normal' else ('ok' if consistency.get('dynamic_framing') == 'allowed' else 'warn') if is_control else 'bad' if consistency.get('dynamic_framing') == 'allowed' else 'ok' if consistency.get('dynamic_framing') == 'blocked' else '' }}">
+            {{ '不适用' if run_kind == 'normal' or not embedding_applicable else consistency.get('dynamic_framing') or '—' }}</div>
         </div>
         <div class="stat">
           <div class="k">会话状态</div>
@@ -128,28 +284,28 @@
             {% if session_status == 'logged_in' %}已登录{% elif session_status == 'login_failed' %}登录失败{% elif session_status == 'login_page_embedded' %}嵌入显示登录页{% elif session_status == 'unconfirmed' %}无法确认{% elif session_status == 'not_attempted' %}未执行{% else %}未知{% endif %}</div>
         </div>
         <div class="stat">
-          <div class="k">业务验证</div>
+          <div class="k">{{ '交互验证' if is_interaction else '业务验证' }}</div>
           {% set triggered = (dynamic.get('clickjacking') or {}).get('sensitive_action_triggered') %}
-          <div class="v {{ 'bad' if triggered else 'ok' if triggered is sameas false else '' }}">
-            {% if triggered %}触发 ⚠️{% elif triggered is sameas false %}未触发{% elif (dynamic.get('clickjacking') or {}).get('clicked') %}未知（已点击）{% else %}未执行{% endif %}</div>
+          <div class="v {{ 'info' if is_boundary else 'ok' if is_control and triggered else 'bad' if triggered else 'ok' if triggered is sameas false and not is_control else '' }}">
+            {% if is_interaction %}{{ '已核验错位' if scene.get('interaction_verified') else '待核验' }}{% elif is_probe %}不执行业务{% elif is_boundary and triggered %}边界操作触发{% elif is_control and triggered %}正常完成{% elif triggered %}敏感操作触发{% elif triggered is sameas false %}未触发{% elif (dynamic.get('clickjacking') or {}).get('clicked') %}未知（已点击）{% else %}未执行{% endif %}</div>
         </div>
       </div>
 
       <section class="card">
-        <h2>静态 / 动态一致性</h2>
+        <h2>响应头与浏览器对照{{ '（环境信息）' if not embedding_applicable else '' }}</h2>
         <table>
           <tr><th>静态嵌入判定</th><th>动态嵌入判定</th><th>一致</th><th>结论</th></tr>
           <tr>
             <td>{{ consistency.get('static_framing') or '—' }}</td>
             <td>{{ consistency.get('dynamic_framing') or '—' }}</td>
-            <td>{% if consistency.get('agree') is none %}—{% elif consistency.get('agree') %}✅{% else %}❌{% endif %}</td>
+            <td>{% if consistency.get('agree') is none %}—{% elif consistency.get('agree') %}一致{% else %}不一致{% endif %}</td>
             <td class="muted">{{ consistency.get('note') }}</td>
           </tr>
         </table>
-        <p class="muted">请求的祖先链：{{ consistency.get('requested_ancestors', []) }}<br>
+        <details><summary>来源链与判定依据</summary><p class="muted">请求的祖先链：{{ consistency.get('requested_ancestors', []) }}<br>
           实际测试祖先链：{{ consistency.get('observed_ancestors', []) }}<br>
           对照响应来源：{{ consistency.get('response_basis', 'unavailable') }}<br>
-          结论范围：{{ overall.get('scope', '') }}</p>
+          结论范围：{{ overall.get('scope', '') }}</p></details>
       </section>
 
       {% if dynamic.get('errors') %}
@@ -159,9 +315,16 @@
       </section>
       {% endif %}
 
+      {% if dynamic.get('warnings') %}
+      <section class="card">
+        <h2>检查提示</h2>
+        <ul>{% for warning in dynamic.get('warnings') %}<li>{{ warning }}</li>{% endfor %}</ul>
+      </section>
+      {% endif %}
+
       {% if findings %}
       <section class="card">
-        <h2>风险发现（{{ findings|length }} 条）</h2>
+        <h2>风险发现 <span class="muted">{{ findings|length }} 条</span></h2>
         <table>
           <tr><th>规则</th><th>等级</th><th>说明</th><th>证据</th><th>修复建议</th></tr>
           {% for finding in findings %}
@@ -185,7 +348,7 @@
           {% for row in matrix %}
           <tr>
             <td><code>{{ row.origin }}</code></td>
-            <td>{% if row.allowed %}✅{% else %}❌{% endif %}</td>
+            <td>{% if row.allowed %}允许{% else %}阻断{% endif %}</td>
             <td class="muted">{{ row.blocked_by | join(', ') or '—' }}</td>
           </tr>
           {% endfor %}
@@ -195,10 +358,9 @@
 
       {% if hijack_points %}
       <section class="card">
-        <h2>劫持点定位（页面上可被点击劫持的具体位置）</h2>
+        <h2>候选点击位置</h2>
         <p class="muted">
-          在真实浏览器中打开目标页，枚举可交互元素并给出选择器、坐标与业务风险。
-          当静态与动态判定均为“可嵌入”时，下列元素即为攻击落点候选。
+          浏览器定位到的可交互元素；页面可嵌入时可作为诱导点击候选。
         </p>
         <table>
           <tr><th>#</th><th>元素</th><th>文本</th><th>坐标 / 尺寸</th><th>业务风险</th></tr>
@@ -209,7 +371,7 @@
             <td>{{ point.text }}</td>
             <td class="muted">({{ point.x }}, {{ point.y }}) · {{ point.width }}×{{ point.height }}</td>
             <td>
-              {% if point.risk == 'high' %}🔴 高{% elif point.risk == 'medium' %}🟠 中{% else %}⚪ 低{% endif %}
+              <span class="sev {{ point.risk }}">{% if point.risk == 'high' %}高{% elif point.risk == 'medium' %}中{% else %}低{% endif %}</span>
             </td>
           </tr>
           {% endfor %}
@@ -217,7 +379,7 @@
         {% if screenshots.get('hijack_points') %}
         <figure>
           <img src="{{ screenshots.hijack_points }}" alt="劫持点高亮截图">
-          <figcaption>编号与上表一致：红框标出的是可被诱导点击的元素位置</figcaption>
+          <figcaption>候选元素定位，编号与上表对应</figcaption>
         </figure>
         {% endif %}
       </section>
@@ -226,7 +388,7 @@
       {% set business_delta = (dynamic.get('clickjacking') or {}).get('business_delta') %}
       {% if business_delta %}
       <section class="card">
-        <h2>业务状态变化（本次验证窗口）</h2>
+        <h2>业务变化明细</h2>
         <p class="muted">{{ business_delta.get('note', '') }}</p>
         <table>
           <tr><th style="width:160px">余额变化</th><td>{{ (business_delta.get('balance_delta_cents') or 0) / 100 | round(2) }} 元（{{ business_delta.get('balance_delta_cents') or 0 }} 分）</td></tr>
@@ -246,13 +408,40 @@
           <tr><th>撤销授权</th><td>记录编号：{{ business_delta.removed_grant_ids | join('、') }}</td></tr>
           {% endif %}
         </table>
-        <p class="muted">归因依据：仅统计本次点击前后快照之间新增/移除的记录 ID，运行期间无关的手工操作不会计入本次结论。</p>
+        {% if business_delta.get('attribution_basis') == 'audit_run_id' %}
+        <p class="muted">归因编号 <code>{{ business_delta.get('audit_run_id') }}</code>。
+          本次关联转账 {{ (business_delta.get('attributed_transfers') or [])|length }} 笔，
+          关联授权 {{ (business_delta.get('attributed_grants') or [])|length }} 项。
+          同期未关联转账 {{ (business_delta.get('unrelated_transfers') or [])|length }} 笔，
+          未关联授权 {{ (business_delta.get('unrelated_grants') or [])|length }} 项。
+        </p>
+        {% else %}
+        <p class="muted">归因依据为旧版隔离验证窗口，未提供操作关联编号。</p>
+        {% endif %}
       </section>
       {% endif %}
 
-      {% if screenshots.get('clickjacking_before') or screenshots.get('framing_probe') %}
-      <section class="card">
-        <h2>动态验证截图证据</h2>
+      {% if proof is defined %}
+      <section class="card" id="request-evidence">
+        <h2>业务请求与响应</h2>
+        {% if proof.requests %}
+        <div class="table-scroll"><table class="request-table">
+          <tr><th>响应时间（UTC）</th><th>方法</th><th>目标请求</th><th>HTTP</th></tr>
+          {% for entry in proof.requests %}
+          <tr><td>{{ entry.timestamp }}</td><td>{{ entry.method }}</td><td><code>{{ entry.url }}</code></td><td>{{ entry.status }}</td></tr>
+          {% endfor %}
+        </table></div>
+        {% else %}<p class="muted">业务 POST 请求未记录。</p>{% endif %}
+        {% if proof.documents %}
+        <details><summary>展开目标文档响应及防护头（{{ proof.documents|length }} 条）</summary>
+          <pre>{{ proof.documents|tojson(indent=2) }}</pre>
+        </details>
+        {% else %}<p class="muted">目标文档响应日志未保存。</p>{% endif %}
+      </section>
+      {% endif %}
+
+      <section class="card" id="screenshot-evidence">
+        <h2>浏览器截图</h2>
         <div class="shots">
           {% if screenshots.get('framing_probe') %}
           <figure>
@@ -263,22 +452,35 @@
           {% if screenshots.get('clickjacking_before') %}
           <figure>
             <img src="{{ screenshots.clickjacking_before }}" alt="攻击前截图">
-            <figcaption>诱导点击前：透明 iframe 覆盖在诱导按钮上</figcaption>
+            <figcaption>{{ '来源边界对照操作前' if is_boundary else '正常业务操作前' if is_control else '诱导点击前：透明 iframe 覆盖在诱导按钮上' }}</figcaption>
           </figure>
           {% endif %}
           {% if screenshots.get('clickjacking_after') %}
           <figure>
             <img src="{{ screenshots.clickjacking_after }}" alt="攻击后截图">
-            <figcaption>诱导点击后：截图与服务器业务状态共同作为操作结果的证据</figcaption>
+            <figcaption>{{ '来源边界对照操作后' if is_boundary else '正常业务操作后' if is_control else '诱导点击后' }}</figcaption>
           </figure>
           {% endif %}
         </div>
+        {% if not screenshots.get('clickjacking_before') and not screenshots.get('framing_probe') %}<p class="muted">嵌入或点击过程截图未保存。</p>{% endif %}
+      </section>
+
+      {% if proof is defined %}
+      <section class="card" id="raw-evidence">
+        <h2>原始数据</h2>
+        <p class="muted">点击前后服务端快照与业务差分。</p>
+        <a class="evidence-download" href="{{ proof.download_uri }}" download="{{ proof.download_filename }}">下载本次原始证据 JSON</a>
+        <details><summary>展开点击前后原始业务数据</summary><pre>{{ proof.business.raw_states|tojson(indent=2) }}</pre></details>
+        {% if proof.available_evidence %}
+        <p class="muted">数据文件：{% for entry in proof.available_evidence %}<code>{{ entry.name }}</code>{% if not loop.last %}、{% endif %}{% endfor %}</p>
+        {% endif %}
+        {% if proof.missing %}<ul class="missing-evidence">{% for missing in proof.missing %}<li>{{ missing }}</li>{% endfor %}</ul>{% endif %}
       </section>
       {% endif %}
 
       {% if console_tail %}
       <section class="card">
-        <h2>浏览器控制台证据（末尾 {{ console_tail|length }} 条）</h2>
+        <h2>控制台日志 <span class="muted">末尾 {{ console_tail|length }} 条</span></h2>
         <pre>{% for entry in console_tail %}[{{ entry.type }}] {{ entry.text }}
 {% endfor %}</pre>
       </section>
@@ -306,7 +508,7 @@
         <p class="muted">信号用于定位可疑交互；敏感操作是否执行以独立业务状态为准。</p>
       </section>
       {% endif %}
-      <footer>WebSec Clickjacking Lab · 本报告由本地授权实验环境自动生成</footer>
+      <footer>WebSec · 点击劫持实验室 · {{ report.created_at[:10] }}</footer>
     </div>
   </body>
 </html>

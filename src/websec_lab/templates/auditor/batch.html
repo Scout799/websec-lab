@@ -1,0 +1,270 @@
+{% extends "audit_base.html" %}
+{% block title %}批量实验与防御对照 · WebSec{% endblock %}
+{% block content %}
+<main class="batch-shell">
+  <header class="page-heading batch-page-heading">
+    <div><p class="page-kicker">实验工作台</p><h1>批量实验与防御对照</h1>
+    <p class="page-description">在相同条件下比较防御效果，查看攻击结果与正常支付表现。</p></div>
+    {% if batch %}<a class="page-action" href="{{ url_for('audit_batches.batch_home') }}">新建批次 <span aria-hidden="true">↗</span></a>{% endif %}
+  </header>
+  {% if error %}<p class="batch-error" role="alert">{{ error }}</p>{% endif %}
+
+  {% if batch %}
+  <section class="batch-card" id="batch-progress" data-batch-id="{{ batch.batch_id }}">
+    <div class="batch-heading"><h2>批次 <code>{{ batch.batch_id }}</code></h2><strong id="batch-status">{{ batch.status }}</strong></div>
+    <p id="batch-detail">已完成 {{ batch.completed }}/{{ batch.total }}</p>
+    <progress id="batch-bar" value="{{ batch.completed }}" max="{{ batch.total }}"></progress>
+    <p class="muted" id="batch-current">{{ batch.phase }}</p>
+    <p class="muted">每个案例使用独立数据。取消任务会在当前案例结束后停止，保留已完成的结果。</p>
+    {% if batch.get('error') %}<p class="batch-error">{{ batch.error }}</p>{% endif %}
+    <div class="batch-actions">
+      {% for fmt in ['json','csv','md'] %}<a href="{{ url_for('audit_batches.batch_download', batch_id=batch.batch_id, fmt=fmt) }}">下载 {{ fmt|upper }}</a>{% endfor %}
+      <form method="post" action="{{ url_for('audit_batches.batch_cancel', batch_id=batch.batch_id) }}" id="cancel-form"{% if batch.status in ['done','partial','failed','cancelled','interrupted'] %} hidden{% endif %}>
+        <button type="submit" class="secondary">取消剩余案例</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="batch-card">
+    <h2>实验结果矩阵</h2>
+    <p class="muted">点击矩阵中的结果，查看对应报告和操作记录。</p>
+    <div class="legend"><span class="confirmed">业务攻击触发</span><span class="blocked">阻断攻击 / 正常支付完成</span><span class="control-failed">正常业务受阻</span><span class="boundary-result">来源边界操作触发</span><span class="framing_allowed">嵌入探针</span><span class="interaction_hijacked">光标交互</span><span class="not_triggered">未触发</span><span class="unknown">未知 / 待运行</span><span class="error">执行异常</span></div>
+    <div class="table-scroll" id="matrix-container"></div>
+  </section>
+
+  <section class="batch-card">
+    <h2>业务兼容性与候选防御</h2>
+    <p><a href="/audit/experiments/{{ batch.batch_id }}/defense-plan">查看候选防御配置与复测依据</a></p>
+    <p class="muted">候选配置对照业务攻击与正常支付。嵌入探针和光标交互单列，不能用它们代替业务攻击被阻断的证据。</p>
+    <div id="recommendation-list"></div>
+    <div id="summary-cards" class="summary-grid"></div>
+  </section>
+
+  <section class="batch-card">
+    <h2>逐例证据</h2>
+    <div class="filters">
+      <label>防御 <select id="filter-profile"><option value="">全部</option>{% for profile in batch.spec.profiles %}<option>{{ profile }}</option>{% endfor %}</select></label>
+      <label>浏览器 <select id="filter-browser"><option value="">全部</option>{% for browser in batch.spec.browsers %}<option>{{ browser }}</option>{% endfor %}</select></label>
+      <label>状态 <select id="filter-status"><option value="">全部</option>{% for value,label in [('confirmed','已触发/完成'),('blocked','嵌入被阻断'),('framing_allowed','探针允许嵌入'),('framing_blocked','探针嵌入被阻断'),('interaction_hijacked','光标偏移命中'),('interaction_observed','光标交互已观察'),('not_triggered','未触发'),('unknown','未知'),('error','执行异常')] %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="table-scroll"><table><thead><tr><th>案例</th><th>类型 / 场景</th><th>防御</th><th>浏览器 / 视口</th><th>状态</th><th>耗时</th><th>报告与原始数据</th></tr></thead><tbody id="case-rows"></tbody></table></div>
+    <details><summary>展开统计与评估口径</summary><pre id="batch-metrics"></pre></details>
+  </section>
+  {% else %}
+  <section class="batch-card">
+    <div class="section-heading"><h2>配置实验</h2><span class="subtle-tag">HTTP · 独立数据</span></div>
+    <p class="muted">选择需要对照的组合。跨站 Cookie 测试可在<a href="/audit/boundaries">边界实验</a>中运行。</p>
+    <form method="post" action="{{ url_for('audit_batches.batch_submit') }}" id="batch-form">
+      <fieldset><legend>防御配置</legend><div class="profile-grid">
+      {% for profile in profiles %}<label title="{{ profile.description }}"><input type="checkbox" name="profiles" value="{{ profile.name }}"{% if profile.name in ['none','xfo-deny','csp-partner-allowlist'] %} checked{% endif %}><span>{{ profile.name }}<small>{{ profile.description }}</small></span></label>{% endfor %}
+      </div></fieldset>
+      <div class="option-grid">
+        <fieldset><legend>嵌入来源</legend><input type="hidden" name="source_selection" value="1">{% for value,label in sources.items() %}<label><input type="checkbox" name="sources" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ label }}</label>{% endfor %}<small>同源与合作方来源用于边界对照，须结合来源解释结果。</small></fieldset>
+        <fieldset><legend>验证场景</legend>{% for value,label in scenarios.items() %}<label><input type="checkbox" name="scenarios" value="{{ value }}"{% if value == 'overlay' %} checked{% endif %}>{{ label }}</label>{% endfor %}<p class="muted">触摸场景使用移动视口；光标与双窗口使用桌面视口和攻击者来源，请分批对照。</p></fieldset>
+        <fieldset><legend>浏览器</legend>{% for browser in browsers %}<label><input type="checkbox" name="browsers" value="{{ browser.channel }}"{% if loop.first %} checked{% endif %}>{{ browser.name }}</label>{% else %}<p>未发现可用浏览器，请安装 Chrome、Edge 或 Playwright Firefox。</p>{% endfor %}</fieldset>
+        <fieldset><legend>屏幕尺寸</legend>{% for value,label in viewports.items() %}<label><input type="checkbox" name="viewports" value="{{ value }}"{% if loop.first %} checked{% endif %}>{{ label }}</label>{% endfor %}</fieldset>
+      </div>
+      <div class="batch-options">
+        <label>每组重复 <input type="number" name="repeats" min="1" max="5" value="1" required> 次</label>
+        <label><input type="checkbox" name="include_legit" checked>合法合作方支付对照</label>
+        <label><input type="checkbox" name="include_normal" checked>直接正常支付对照</label>
+        <label><input type="checkbox" name="trace">保存本机 Trace <small>最多 36 例，文件仅保存在本机</small></label>
+      </div>
+      <div class="batch-submit"><div><p id="case-estimate">正在计算案例数量。</p><p class="muted">单批最多 {{ max_cases }} 例。关闭页面后任务继续运行，请保持服务开启。</p></div>
+      <button type="submit"{% if not browsers %} disabled{% endif %}>开始批量实验</button></div>
+    </form>
+  </section>
+  {% endif %}
+
+  {% if recent_batches %}<section class="batch-card"><h2>历史批次</h2><div class="table-scroll"><table><tr><th>批次</th><th>状态</th><th>进度</th><th>创建时间（UTC）</th></tr>
+    {% for item in recent_batches %}<tr><td><a href="{{ url_for('audit_batches.batch_view', batch_id=item.batch_id) }}">{{ item.batch_id }}</a></td><td>{{ {'queued':'排队中','running':'运行中','done':'完成','partial':'部分完成','failed':'执行失败','cancelled':'已取消','interrupted':'已中断'}.get(item.status,item.status) }}</td><td>{{ item.completed }}/{{ item.total }}</td><td>{{ item.created_at }}</td></tr>{% endfor %}
+  </table></div></section>{% endif %}
+</main>
+<style>
+  .batch-shell { min-width:0;overflow-wrap:anywhere; }
+  .batch-page-heading,.section-heading,.batch-submit { display:flex;justify-content:space-between;align-items:center;gap:24px; }
+  .batch-page-heading { margin-bottom:30px; }
+  .batch-page-heading h1 { margin:0 0 10px; }
+  .batch-page-heading .page-kicker { margin:0 0 10px;color:var(--muted,#667085);font-size:12px;letter-spacing:.08em; }
+  .batch-page-heading .page-description { margin:0;color:var(--muted,#667085);font-size:14px; }
+  .page-action { white-space:nowrap;padding:9px 13px;border:1px solid var(--line,#e2e6ed);border-radius:7px;background:#fff; }
+  .subtle-tag { padding:4px 9px;background:#f2f4f7;border-radius:5px;color:var(--muted,#667085);font-size:12px; }
+  .batch-shell h2 { font-size:18px;margin:0 0 14px; }
+  .section-heading h2 { margin:0; }
+  .batch-card { border:1px solid var(--line,#e2e6ed);border-radius:10px;padding:26px;background:#fff;margin-top:22px; }
+  .batch-heading, .batch-actions, .batch-options, .filters { display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  .batch-heading { justify-content:space-between; }
+  .batch-heading h2 { margin:0; }
+  .batch-shell .muted,.batch-shell small { font-size:13px;color:var(--muted,#667085);line-height:1.7; }
+  .batch-error { padding:12px; background:#fff0ee; color:#9c3028; border-radius:8px; }
+  .batch-shell fieldset { border:1px solid var(--line,#e2e6ed);border-radius:8px;padding:18px;margin:18px 0;min-width:0; }
+  .batch-shell legend { font-weight:600;padding:0 7px;font-size:13px; }
+  .batch-shell fieldset label { display:flex;gap:9px;padding:9px 0;align-items:start;font-size:13px; }
+  .batch-shell input[type=checkbox] { margin-top:3px;flex-shrink:0;accent-color:var(--accent,#3858d6); }
+  .batch-shell input[type=number] { width:65px;padding:7px; }
+  .profile-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 26px; }
+  .profile-grid label { padding:10px!important;border-radius:6px;transition:background .15s; }
+  .profile-grid label:has(input:checked) { background:#f3f5ff; }
+  .batch-shell small { display:block; }
+  .option-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px; }
+  .batch-options label { display:flex; align-items:center; gap:7px; font-size:14px; }
+  .batch-shell button { border:1px solid transparent;border-radius:7px;padding:11px 18px;background:var(--accent,#3858d6);color:white;font-size:13px;cursor:pointer;white-space:nowrap; }
+  .batch-shell button.secondary { background:#fff;border-color:var(--line,#e2e6ed);color:var(--ink,#182333); }
+  .batch-shell button:disabled { opacity:.5; }
+  .batch-shell progress { width:100%;height:7px;accent-color:var(--accent,#3858d6); }
+  #batch-status { font-size:12px;background:#f2f4f7;padding:5px 10px;border-radius:5px; }
+  #batch-detail { font-size:14px;color:var(--muted,#667085); }
+  .batch-submit { margin-top:24px;padding-top:20px;border-top:1px solid var(--line,#e2e6ed); }
+  .batch-submit p { margin:0 0 4px; }.batch-submit #case-estimate { font-weight:600;font-size:14px; }
+  .table-scroll { width:100%; max-width:100%; overflow:auto; }
+  .batch-shell table { width:100%; border-collapse:collapse; font-size:13px; }
+  .batch-shell td,.batch-shell th { padding:10px; border-bottom:1px solid #e1e7ef; text-align:left; vertical-align:top; min-width:90px; }
+  .batch-shell th { background:#f8f9fb;color:#596578;font-weight:600; }
+  #case-rows td:last-child a {display:inline-block;margin:0 9px 6px 0;}
+  .matrix { table-layout:fixed; min-width:100%; width:max-content!important; }
+  .matrix th,.matrix td { width:145px; min-width:145px; }
+  .matrix a,.matrix span { display:block; border-radius:7px; padding:9px; font-size:12px; line-height:1.5; }
+  .batch-shell .confirmed { background:#fceeed;color:#a13c36; }
+  .batch-shell .blocked,.batch-shell .control-pass { background:#eaf5ef;color:#26704c; }
+  .batch-shell .boundary-result { background:#eef1fa;color:#445ba0; }
+  .batch-shell .framing_allowed,.batch-shell .framing_blocked { background:#eef3fa;color:#365a85; }
+  .batch-shell .interaction_hijacked,.batch-shell .interaction_observed { background:#f2edfa;color:#71509b; }
+  .batch-shell .control-failed { background:#fcf0e5;color:#986025; }
+  .batch-shell .not_triggered { background:#faf4e5;color:#86682a; }
+  .batch-shell .unknown,.batch-shell .pending { background:#f1f3f6;color:#6c7686; }
+  .batch-shell .error { background:#f5ebef;color:#94516b; }
+  .legend { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; font-size:12px; }
+  .legend span { padding:6px 10px; border-radius:5px; }
+  .filters { margin-bottom:16px; }
+  .batch-shell select { max-width:240px;padding:8px;border:1px solid var(--line,#e2e6ed);border-radius:6px; }
+  .filters label { display:flex;gap:8px;align-items:center;font-size:13px; }
+  .summary-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-top:16px; }
+  .summary-grid article { padding:18px;border:1px solid var(--line,#e2e6ed);border-radius:8px; }
+  .summary-grid article>span { font-size:12px;color:var(--muted,#667085); }
+  .summary-grid strong { font-size:27px;display:block;margin:6px 0;font-variant-numeric:tabular-nums;letter-spacing:-.03em; }
+  .batch-shell pre { max-height:420px;overflow:auto;padding:16px;background:#f7f8fa;color:#344054;border:1px solid var(--line,#e2e6ed);border-radius:7px;font-size:12px; }
+  .batch-shell summary { cursor:pointer;margin-top:18px;font-size:13px;color:var(--muted,#667085); }
+  #recommendation-list p { padding:10px 12px; border-radius:7px; }
+  @media(max-width:900px) { .profile-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media(max-width:760px) { .batch-card {padding:18px;} .profile-grid,.option-grid,.summary-grid {grid-template-columns:1fr;} .batch-page-heading,.batch-submit {align-items:flex-start;flex-direction:column;gap:16px;} .batch-submit button {width:100%;} .batch-options {align-items:flex-start;flex-direction:column;} .batch-options label:last-child {flex-wrap:wrap;} }
+</style>
+<script>
+(() => {
+  const form = document.getElementById('batch-form');
+  if (form) {
+    function estimate() {
+      const count = name => form.querySelectorAll('[name="'+name+'"]:checked').length;
+      const controls = Number(form.include_legit.checked) + Number(form.include_normal.checked);
+      const total = count('profiles') * count('browsers') * count('viewports') * (count('scenarios') * count('sources') + controls) * Number(form.repeats.value || 0);
+      document.getElementById('case-estimate').textContent = '共 '+total+' 个实验案例';
+    }
+    form.addEventListener('change', estimate); estimate();
+  }
+  const panel = document.getElementById('batch-progress');
+  if (!panel) return;
+  let record = {{ batch|tojson }};
+  const terminal = ['done','partial','failed','cancelled','interrupted'];
+  const labels = {queued:'排队中',running:'运行中',done:'完成',partial:'部分完成',failed:'执行失败',cancelled:'已取消',interrupted:'已中断',confirmed:'已触发',blocked:'嵌入被阻断',not_triggered:'未触发',unknown:'证据不足',error:'执行异常',pending:'待运行',framing_allowed:'探针允许嵌入',framing_blocked:'探针嵌入被阻断',interaction_hijacked:'光标偏移命中',interaction_observed:'光标交互已观察'};
+  const kinds = {attack:'业务攻击',legit:'合法合作方',normal:'直接正常业务',boundary:'来源边界对照',framing:'嵌入探针',interaction:'光标交互'};
+  function kind(row) {return row.assessment_scope==='framing'||row.scenario==='probe'?'framing':row.assessment_scope==='interaction'||row.scenario==='cursor'?'interaction':row.source_role==='boundary'?'boundary':row.kind;}
+  function node(tag,text,cls) {const el=document.createElement(tag); if(text!==undefined)el.textContent=text; if(cls)el.className=cls; return el;}
+  function reportLink(row,text) {const a=node('a',text); a.href='/audit/experiments/'+record.batch_id+'/case/'+row.case_id; return a;}
+  function key(row){return [row.kind,row.scenario,row.source||(row.kind==='attack'?'attacker':row.kind==='legit'?'partner':'direct'),row.browser,row.viewport,row.repeat].join('|');}
+  function renderMatrix() {
+    const container=document.getElementById('matrix-container'); container.replaceChildren();
+    const table=node('table',undefined,'matrix'), head=node('tr');head.append(node('th','防御配置'));
+    const columns=[];
+    for(const browser of record.spec.browsers)for(const viewport of record.spec.viewports)for(let repeat=1;repeat<=record.spec.repeats;repeat++) {
+      for(const source of record.spec.sources||['attacker'])for(const scenario of record.spec.scenarios)columns.push({kind:'attack',scenario,source,browser,viewport,repeat});
+      if(record.spec.include_legit)columns.push({kind:'legit',scenario:'partner-payment',source:'partner',browser,viewport,repeat});
+      if(record.spec.include_normal)columns.push({kind:'normal',scenario:'direct-payment',source:'direct',browser,viewport,repeat});
+    }
+    for(const col of columns)head.append(node('th',kinds[kind({...col,source_role:col.source==='attacker'?'attacker':col.kind==='attack'?'boundary':col.kind})]+' · '+col.scenario+' / '+col.source+' / '+col.browser+' / '+col.viewport+' / 第'+col.repeat+'次'));
+    table.append(head);
+    for(const profile of record.spec.profiles) {
+      const tr=node('tr');tr.append(node('th',profile));
+      for(const col of columns) {
+        const row=record.rows.find(row=>row.profile===profile&&key(row)===key(col));
+        const td=node('td');
+        const successControl=row&&row.kind!=='attack'&&row.business_triggered===true;
+        const failedControl=row&&row.kind!=='attack'&&row.business_triggered===false&&row.status!=='error';
+        const boundaryTriggered=row&&row.source_role==='boundary'&&row.assessment_scope!=='framing'&&row.assessment_scope!=='interaction'&&row.business_triggered===true;
+        const text=successControl?'正常支付完成':failedControl?(row.status==='blocked'?'正常支付被阻断':'正常支付未完成'):boundaryTriggered?'边界操作触发':labels[row?row.status:'pending']||row.status;
+        const element=row&&row.report_ready?reportLink(row,text):node('span',text);
+        element.className=successControl?'control-pass':failedControl?'control-failed':boundaryTriggered?'boundary-result':row?row.status:'pending';
+        td.append(element);tr.append(td);
+      }
+      table.append(tr);
+    }
+    container.append(table);
+  }
+  function renderRows() {
+    const tbody=document.getElementById('case-rows');tbody.replaceChildren();
+    const selected={profile:document.getElementById('filter-profile').value,browser:document.getElementById('filter-browser').value,status:document.getElementById('filter-status').value};
+    for(const row of record.rows) {
+      if(Object.entries(selected).some(([name,value])=>value&&row[name]!==value))continue;
+      const tr=node('tr');
+      for(const text of [row.case_id,kinds[kind(row)]+' / '+row.scenario+' / '+(row.source||'')+' / '+(row.actual_origin||''),row.profile,row.browser+' / '+row.viewport,(row.kind!=='attack'&&row.business_triggered===true)?'正常支付完成':labels[row.status]||row.status,String(row.duration_s)+' s'])tr.append(node('td',text));
+      const links=node('td');
+      if(row.report_ready) {
+        links.append(reportLink(row,'打开报告'));
+        for(const format of ['json','md','html']) {const a=node('a',' '+format.toUpperCase());a.href='/audit/experiments/'+record.batch_id+'/case/'+row.case_id+'/'+format;links.append(a);}
+      }
+      if(row.errors&&row.errors.length)links.append(node('p',row.errors.join('; '),'batch-error'));
+      tr.append(links);tbody.append(tr);
+    }
+  }
+  function renderSummary() {
+    const list=document.getElementById('recommendation-list');list.replaceChildren();
+    if(!terminal.includes(record.status)||record.status==='cancelled'||record.status==='interrupted')list.append(node('p','实验尚未完整结束，以下为已完成案例的阶段结果。','unknown'));
+    for(const recommendation of record.summary.recommendations||[]) {
+      const final=record.status==='done'||record.status==='partial'||record.status==='failed';
+      const satisfied=final&&recommendation.satisfies_test_set&&record.completed===record.total;
+      let verdict='待验证';
+      if(satisfied)verdict='通过当前测试集';
+      else if(final && !recommendation.attack_cases && recommendation.non_business_cases)verdict='此批次只含探针或交互场景，未配置业务攻击对照';
+      else if(final&&recommendation.complete&&recommendation.fully_observed&&recommendation.attack_cases&&recommendation.legit_cases&&recommendation.normal_cases){
+        const cases=record.rows.filter(row=>row.profile===recommendation.profile);
+        const reasons=[];
+        if(cases.some(row=>row.kind==='attack'&&row.source_role!=='boundary'&&row.business_triggered===true))reasons.push('攻击仍可触发');
+        if(cases.some(row=>row.kind==='legit'&&row.business_triggered===false))reasons.push('合作方支付受阻');
+        if(cases.some(row=>row.kind==='normal'&&row.business_triggered===false))reasons.push('直接支付受阻');
+        verdict=reasons.join('、')||'未满足测试要求';
+      }else if(final)verdict='待验证，部分用例缺失或未获得有效观察';
+      list.append(node('p',recommendation.profile+'：'+verdict,satisfied?'control-pass':'unknown'));
+    }
+    const cards=document.getElementById('summary-cards');cards.replaceChildren();
+    for(const kind of ['attack','legit','normal','boundary','framing','interaction']) {
+      const item=record.summary.outcomes&&record.summary.outcomes[kind];
+      if(!item||(['boundary','framing','interaction'].includes(kind)&&item.total===0))continue;
+      const measure=kind==='framing'?'允许嵌入':kind==='interaction'?'偏移命中':'业务触发';
+      const card=node('article');card.append(node('span',kinds[kind]+'：'+measure+' / 有效观察'));
+      card.append(node('strong',item.triggered+' / '+item.observed));
+      card.append(node('small','未知 '+item.unknown+' · 异常 '+item.failed));
+      cards.append(card);
+    }
+    document.getElementById('batch-metrics').textContent=JSON.stringify(record.summary,null,2);
+  }
+  function render() {
+    document.getElementById('batch-status').textContent=labels[record.status]||record.status;
+    document.getElementById('batch-detail').textContent='已完成 '+record.completed+' / '+record.total;
+    document.getElementById('batch-bar').value=record.completed;
+    const current=record.current_case;
+    const phases={done:'结果已保存',queued:'等待运行',running:'正在运行',starting:'正在准备',partial:'部分结果待核查',failed:'执行失败',cancelled:'已停止剩余案例',interrupted:'任务已中断'};
+    const phase=phases[record.phase]||record.phase;
+    document.getElementById('batch-current').textContent=terminal.includes(record.status)?(record.error||phases[record.status]||phase):(current?current.profile+' · '+current.scenario+' · '+current.browser+' · '+current.viewport+' · '+phase:phase);
+    document.getElementById('cancel-form').hidden=terminal.includes(record.status);
+    renderMatrix();renderRows();renderSummary();
+  }
+  for(const id of ['filter-profile','filter-browser','filter-status'])document.getElementById(id).addEventListener('change',renderRows);
+  render();
+  async function poll() {
+    if(terminal.includes(record.status))return;
+    try {const response=await fetch('/audit/experiments/'+record.batch_id+'/status',{cache:'no-store'});if(!response.ok)throw new Error();record=await response.json();render();}
+    catch(error) {document.getElementById('batch-current').textContent='状态暂不可达；已保存结果仍保留，可稍后刷新。';}
+    setTimeout(poll,1800);
+  }
+  setTimeout(poll,1800);
+})();
+</script>
+{% endblock %}

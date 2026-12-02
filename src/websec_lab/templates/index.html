@@ -12,15 +12,15 @@
       <h1>{{ service.display_name }}</h1>
       <p class="purpose">{{ service.purpose }}</p>
       <dl>
-        <div><dt>Service</dt><dd><code>{{ service.name }}</code></dd></div>
-        <div><dt>Environment</dt><dd><code>{{ environment }}</code></dd></div>
-        <div><dt>Version</dt><dd><code>{{ version }}</code></dd></div>
+        <div><dt>服务</dt><dd><code>{{ service.name }}</code></dd></div>
+        <div><dt>环境</dt><dd><code>{{ environment }}</code></dd></div>
+        <div><dt>版本</dt><dd><code>{{ version }}</code></dd></div>
       </dl>
-      <p class="status">基础服务已就绪，业务模块将在后续里程碑接入。</p>
+      <p class="status">服务已启动。</p>
       <nav>
-        <a href="/healthz">Health</a>
-        <a href="/readyz">Readiness</a>
-        {% if service.name == "auditor" %}<a href="/audit">审计控制台</a>{% endif %}
+        <a href="/healthz">运行状态</a>
+        <a href="/readyz">就绪检查</a>
+        {% if service.name == "auditor" %}<a href="/defense">防御实验台</a><a href="/audit">审计控制台</a>{% endif %}
       </nav>
     </main>
   </body>

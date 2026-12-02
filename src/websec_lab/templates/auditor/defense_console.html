@@ -1,0 +1,93 @@
+{% extends "audit_base.html" %}
+{% block title %}防御实验台 · WebSec{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/defense-console.css') }}">
+{% set course_profiles = [
+  {'name':'none','title':'无防御','layer':'对照基线','description':'允许第三方嵌入，观察诱导操作和正常支付的原始结果。'},
+  {'name':'xfo-deny','title':'禁止所有嵌入','layer':'浏览器响应头','description':'设置 X-Frame-Options: DENY，观察攻击者与合作方的嵌入是否都被拒绝。'},
+  {'name':'csp-partner-allowlist','title':'仅允许合法合作方','layer':'浏览器响应头','description':'设置 CSP 来源白名单，对照攻击阻断与合作方支付能否同时成立。'},
+  {'name':'confirm-reconfirm','title':'两步确认','layer':'单次点击对照','description':'页面仍可嵌入，增加详情与确认步骤，观察本次一次点击是否完成操作。'},
+  {'name':'coop-same-origin','title':'隔离跨来源窗口','layer':'双窗口流程','description':'设置 COOP: same-origin，检查窗口联系和后续目标点击。'}
+] %}
+<main class="shell defense-shell" id="defense-workbench">
+  <header class="page-heading defense-page-heading">
+    <div><p class="page-kicker">课堂防御演示</p><h1>防御实验台</h1><p class="purpose">选择策略、查看银行实际响应，再对照攻击结果与正常支付。</p></div>
+    <a class="defense-link-button" href="#defense-verification">查看验证结果 <span aria-hidden="true">↓</span></a>
+  </header>
+  <div class="defense-notice" id="defense-notice" role="status" aria-live="polite" hidden></div>
+  <section class="defense-lesson" aria-label="课堂演示顺序">
+    <span class="defense-lesson-label">演示顺序</span>
+    <button type="button" data-select-profile="none"><b>1</b>无防御</button><span aria-hidden="true">→</span>
+    <button type="button" data-select-profile="xfo-deny"><b>2</b>禁止嵌入</button><span aria-hidden="true">→</span>
+    <button type="button" data-select-profile="csp-partner-allowlist"><b>3</b>合作方白名单</button>
+    <small>选好方案后，点击“应用到演示银行”。</small>
+  </section>
+
+  <div class="defense-setup-grid">
+    <section class="defense-panel" aria-labelledby="defense-select-title">
+      <div class="defense-panel-heading"><h2 id="defense-select-title"><span class="defense-step">01</span>选择防御方案</h2></div>
+      <form id="defense-profile-form">
+        <fieldset class="defense-profile-grid"><legend class="defense-sr-only">防御方案</legend>
+          {% for item in course_profiles %}
+          <label class="defense-profile-card" data-profile="{{ item.name }}">
+            <input type="radio" name="profile" value="{{ item.name }}"{% if item.name == initial_profile|default('xfo-deny') %} checked{% endif %}>
+            <span class="defense-profile-copy"><span class="defense-profile-layer">{{ item.layer }}</span><strong>{{ item.title }}</strong><span>{{ item.description }}</span><code>{{ item.name }}</code></span>
+          </label>
+          {% endfor %}
+        </fieldset>
+        <div class="defense-apply-bar"><div><strong id="defense-selected-name">禁止所有嵌入</strong><small>应用后，当前演示银行使用这一方案。</small></div><button type="submit" id="defense-apply">应用到演示银行</button></div>
+      </form>
+    </section>
+
+    <aside class="defense-panel defense-live" aria-labelledby="defense-live-title">
+      <div class="defense-panel-heading"><h2 id="defense-live-title">演示银行当前状态</h2><button type="button" class="defense-text-button" id="defense-refresh">刷新</button></div>
+      <div id="defense-current" class="defense-current" data-profile=""><span class="defense-state-badge" id="defense-bank-status">读取中</span><strong id="defense-current-name">正在连接银行</strong><code id="defense-current-code">—</code></div>
+      <h3 class="defense-live-subheading">银行实际响应头</h3>
+      <dl id="defense-headers" class="defense-headers"><div><dt>响应头</dt><dd>正在读取…</dd></div></dl>
+      <p class="defense-observation" id="defense-observed">等待银行响应</p>
+      <p class="defense-live-error" id="defense-state-error" hidden></p>
+      <div class="defense-live-context"><span>读取目标</span><code id="defense-header-target">—</code></div>
+      <div class="defense-preview"><h3 class="defense-live-subheading">响应头预期</h3><dl id="defense-policy-preview" class="defense-policy-preview"><div><dt>嵌入行为</dt><dd>等待实际响应头</dd></div></dl><p id="defense-preview-basis">按实际响应头推导；浏览器实测见下方防御对照。</p></div>
+    </aside>
+  </div>
+
+  <section class="defense-panel defense-observe" aria-labelledby="defense-observe-title">
+    <div class="defense-panel-heading"><h2 id="defense-observe-title"><span class="defense-step">02</span>打开页面观察</h2></div>
+    <p>先在银行登录 <code>alice / alice-lab</code>。应用方案后，刷新攻击演示和合作方钱包，观察交易记录与组件显示。</p>
+    <div class="defense-page-links">
+      <a class="defense-link-button" id="defense-bank-link" href="{{ origins.victim|default('http://127.0.0.1:5100') }}/login" target="_blank" rel="noopener">打开银行登录 <span aria-hidden="true">↗</span></a>
+      <a class="defense-link-button" id="defense-attack-link" href="{{ origins.attacker|default('http://127.0.0.1:5200') }}/demo/classic" target="_blank" rel="noopener">打开攻击演示 <span aria-hidden="true">↗</span></a>
+      <a class="defense-link-button" id="defense-partner-link" href="{{ origins.partner|default('http://127.0.0.1:5300') }}/wallet" target="_blank" rel="noopener">打开合作方钱包 <span aria-hidden="true">↗</span></a>
+    </div>
+    <p class="defense-observe-hint" id="defense-observe-hint">全拒策略可以阻止攻击者嵌入，也会影响合作方组件；下一轮可换成合作方白名单作比较。</p>
+  </section>
+
+  <section class="defense-panel defense-verification" id="defense-verification" aria-labelledby="defense-verify-title">
+    <div class="defense-panel-heading"><h2 id="defense-verify-title"><span class="defense-step">03</span>验证防御效果</h2><span class="defense-scope">独立实验数据</span></div>
+    <p class="defense-verification-intro">对照无防御与所选方案，分别测试诱导操作、合作方支付和直接支付，保存实际浏览器画面与业务记录。</p>
+    <div class="defense-verify-toolbar"><div class="defense-verify-selection"><span>待验证方案</span><strong id="defense-verify-profile">禁止所有嵌入</strong><small id="defense-verify-protocol">透明 iframe 覆盖 · 桌面视口</small></div><label class="defense-browser-label">浏览器<select id="defense-browser" name="browser">{% for browser in browsers|default([]) %}<option value="{{ browser.channel }}">{{ browser.name }}</option>{% else %}<option value="">未发现可用浏览器</option>{% endfor %}</select></label><button type="button" id="defense-verify"{% if not browsers|default([]) %} disabled{% endif %}>运行防御对照</button></div>
+    <div id="defense-progress" class="defense-progress" data-batch-id="" hidden>
+      <div class="defense-progress-heading"><strong id="defense-phase">排队中</strong><span id="defense-progress-detail">正在准备</span></div>
+      <progress id="defense-progress-bar" value="0" max="6"></progress>
+      <div class="defense-progress-footer"><span id="defense-progress-case">等待浏览器启动</span><div class="defense-progress-actions"><button type="button" class="defense-text-button" id="defense-retry" hidden>重新读取进度</button><button type="button" class="defense-text-button" id="defense-cancel">停止剩余验证</button></div></div>
+    </div>
+    <div id="defense-results" hidden>
+      <div class="defense-result-heading"><h3>实测结果</h3><a href="#" id="defense-detail-link">查看完整实验记录 ↗</a></div>
+      <p id="defense-result-context" class="defense-result-context"></p>
+      <div class="table-scroll"><table class="defense-result-table"><thead><tr><th>防御方案</th><th>诱导操作</th><th>合作方支付</th><th>直接支付</th></tr></thead><tbody id="defense-result-rows"></tbody></table></div>
+      <p id="defense-conclusion" class="defense-conclusion" role="status"></p>
+      <div class="defense-downloads" id="defense-downloads"></div>
+    </div>
+    <div id="defense-empty" class="defense-empty"><strong>等待第一轮验证</strong><p>结果会同时展示防御效果和正常业务表现。每个案例都有自己的报告和截图。</p></div>
+  </section>
+
+  <section class="defense-panel" id="defense-evidence" hidden aria-labelledby="defense-evidence-title">
+    <div class="defense-panel-heading"><h2 id="defense-evidence-title">浏览器画面与业务证据</h2><label class="defense-evidence-filter">查看方案<select id="defense-evidence-profile"></select></label></div>
+    <p class="defense-evidence-intro">画面来自本轮浏览器验证，分别展示诱导操作和合法合作方支付。</p>
+    <div class="defense-evidence-grid" id="defense-evidence-cards"></div>
+  </section>
+  <p class="defense-footer-note">需要自定义更多场景与配置，可进入<a href="/audit/experiments">批量实验</a>；逐项检查可使用<a href="/audit">审计控制台</a>。</p>
+</main>
+<script type="application/json" id="defense-config">{{ {'profiles': course_profiles, 'initial_profile': initial_profile|default('xfo-deny'), 'initial_batch_id': initial_batch_id|default(''), 'origins': origins, 'browsers': browsers|default([])}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/defense-console.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,198 @@
+:root {
+  color-scheme: light;
+  --bg: #f5f6f8;
+  --card: #fff;
+  --ink: #182333;
+  --muted: #667085;
+  --line: #e2e6ed;
+  --brand: #27374f;
+  --accent: #3858d6;
+  --ok: #23754f;
+  --bad: #b43c39;
+  --warn: #95651d;
+  --chip: #eef1f5;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body.audit-app {
+  display: block;
+  min-height: 100vh;
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.65 "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-wrap: anywhere;
+}
+:where(.audit-app) a { color: var(--accent); text-decoration: none; font-weight: 500; }
+:where(.audit-app) a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.audit-app :focus-visible { outline: 3px solid #a8b7f2; outline-offset: 3px; }
+.audit-app [hidden] { display: none !important; }
+:where(.audit-app) h1, :where(.audit-app) h2, :where(.audit-app) h3 { color: var(--ink); letter-spacing: -.025em; }
+:where(.audit-app) h1 { margin: 0; font-size: 30px; font-weight: 650; line-height: 1.35; }
+:where(.audit-app) h2 { margin: 0 0 16px; font-size: 17px; font-weight: 650; line-height: 1.5; }
+:where(.audit-app) h3 { margin: 0 0 12px; font-size: 14px; font-weight: 650; }
+:where(.audit-app) p { line-height: 1.75; }
+.audit-app code, .audit-app pre {
+  font-family: "Cascadia Code", Consolas, "SFMono-Regular", monospace;
+  font-size: .88em;
+  font-variant-numeric: tabular-nums;
+}
+.audit-app code { overflow-wrap: anywhere; }
+.audit-app pre { tab-size: 2; line-height: 1.7; }
+.audit-app .shell, .audit-app .batch-shell, .audit-app .boundary-shell, .audit-app .wrap {
+  width: min(1240px, calc(100% - 64px));
+  max-width: 1240px;
+  min-width: 0;
+  margin: 36px auto 64px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.audit-topbar { background: #fff; border-bottom: 1px solid var(--line); }
+.audit-topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 44px;
+  width: min(1360px, calc(100% - 64px));
+  min-height: 76px;
+  margin: 0 auto;
+}
+.audit-app a.audit-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.audit-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: #27374f;
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.audit-brand-name { font-size: 18px; font-weight: 700; letter-spacing: -.035em; }
+.audit-brand-subtitle {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.audit-app .audit-nav { display: flex; align-self: stretch; gap: 28px; margin: 0; }
+.audit-app .audit-nav a {
+  display: flex;
+  align-items: center;
+  position: relative;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.audit-app .audit-nav a:hover, .audit-app .audit-nav a[aria-current="page"] { color: var(--accent); }
+.audit-nav a[aria-current="page"]::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--accent);
+  content: "";
+}
+.audit-environment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.audit-environment > span { width: 6px; height: 6px; border-radius: 50%; background: #8994a6; }
+.audit-app .page-heading { margin-bottom: 28px; }
+.audit-app .page-kicker, .audit-app .eyebrow {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+.audit-app .purpose { margin: 10px 0 24px; color: var(--muted); font-size: 14px; }
+.audit-app .muted, .audit-app small { color: var(--muted); }
+:where(.audit-app) input, :where(.audit-app) select, :where(.audit-app) textarea, :where(.audit-app) button { font: inherit; }
+:where(.audit-app) input:not([type="checkbox"]):not([type="radio"]),
+:where(.audit-app) select, :where(.audit-app) textarea {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #cfd5e0;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  transition: border-color .15s;
+}
+:where(.audit-app) input:focus, :where(.audit-app) select:focus, :where(.audit-app) textarea:focus { border-color: var(--accent); }
+:where(.audit-app) input[type="checkbox"], :where(.audit-app) input[type="radio"] { accent-color: var(--accent); }
+:where(.audit-app) button {
+  padding: 10px 18px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+:where(.audit-app) button:hover { filter: brightness(.96); }
+:where(.audit-app) button:disabled { cursor: default; opacity: .5; }
+:where(.audit-app) table { width: 100%; border-collapse: collapse; font-size: 13px; }
+:where(.audit-app) th { font-weight: 500; color: var(--muted); }
+:where(.audit-app) th, :where(.audit-app) td { padding: 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+:where(.audit-app) thead { background: #f8f9fb; }
+:where(.audit-app) tbody tr:last-child > td { border-bottom: 0; }
+.audit-app .table-scroll { min-width: 0; overflow-x: auto; }
+.audit-app progress { accent-color: var(--accent); }
+.audit-app details > summary { cursor: pointer; }
+.audit-app section[id] { scroll-margin-top: 24px; }
+
+@media (max-width: 960px) {
+  .audit-topbar-inner { gap: 28px; }
+  .audit-brand-subtitle { display: none; }
+}
+@media (max-width: 640px) {
+  .audit-app .shell, .audit-app .batch-shell, .audit-app .boundary-shell, .audit-app .wrap {
+    width: calc(100% - 32px);
+    margin-top: 24px;
+    margin-bottom: 40px;
+  }
+  .audit-topbar-inner { width: calc(100% - 32px); gap: 0; flex-wrap: wrap; min-height: 0; }
+  .audit-brand { min-height: 64px; }
+  .audit-brand-name { font-size: 17px; }
+  .audit-mark { width: 30px; height: 30px; font-size: 18px; }
+  .audit-environment { font-size: 11px; }
+  .audit-app .audit-nav { order: 3; width: 100%; gap: 28px; min-height: 42px; }
+  .audit-app .audit-nav a { font-size: 13px; }
+  :where(.audit-app) h1 { font-size: 25px; }
+  .audit-app .page-heading { margin-bottom: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .audit-app *, .audit-app *::before, .audit-app *::after { animation: none !important; transition: none !important; }
+}
+@media print {
+  body.audit-app { background: #fff; }
+  .audit-topbar, .audit-app .evidence-nav, .audit-app .evidence-download { display: none; }
+  .audit-app .wrap { width: 100%; margin: 0; }
+  .audit-app section.card { break-inside: avoid; }
+}

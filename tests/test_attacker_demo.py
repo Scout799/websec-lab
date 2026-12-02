@@ -25,7 +25,7 @@ def test_cursor_demo_renders_as_a_standalone_example(attacker_client: FlaskClien
     assert 'id="cursor-decoy"' in body
     assert 'id="cursor-target"' in body
     assert "光标劫持" in body
-    assert "cursor: none + 假光标 + 固定位移" in body
+    assert "cursor: none + 假光标 + 动态位移" in body
 
 
 def test_cursor_demo_is_not_part_of_the_scenario_registry(attacker_client: FlaskClient) -> None:

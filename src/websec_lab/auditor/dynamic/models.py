@@ -50,6 +50,13 @@ class BusinessDelta:
     new_grants: list[dict[str, object]] = field(default_factory=list)
     removed_grant_ids: list[int] = field(default_factory=list)
     changed: bool | None = None
+    attributed_changed: bool | None = None
+    attribution_basis: str = "unconfirmed"
+    audit_run_id: str | None = None
+    attributed_transfers: list[dict[str, object]] = field(default_factory=list)
+    attributed_grants: list[dict[str, object]] = field(default_factory=list)
+    unrelated_transfers: list[dict[str, object]] = field(default_factory=list)
+    unrelated_grants: list[dict[str, object]] = field(default_factory=list)
     note: str = ""
 
     def as_dict(self) -> dict[str, object]:
@@ -59,6 +66,13 @@ class BusinessDelta:
             "new_grants": list(self.new_grants),
             "removed_grant_ids": list(self.removed_grant_ids),
             "changed": self.changed,
+            "attributed_changed": self.attributed_changed,
+            "attribution_basis": self.attribution_basis,
+            "audit_run_id": self.audit_run_id,
+            "attributed_transfers": list(self.attributed_transfers),
+            "attributed_grants": list(self.attributed_grants),
+            "unrelated_transfers": list(self.unrelated_transfers),
+            "unrelated_grants": list(self.unrelated_grants),
             "note": self.note,
         }
 
@@ -76,6 +90,8 @@ class ClickjackingResult:
     screenshot_before: str | None = None
     screenshot_after: str | None = None
     note: str = ""
+    steps: list[dict[str, object]] = field(default_factory=list)
+    scenario_evidence: dict[str, object] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -88,6 +104,8 @@ class ClickjackingResult:
             "screenshot_before": self.screenshot_before,
             "screenshot_after": self.screenshot_after,
             "note": self.note,
+            "steps": list(self.steps),
+            "scenario_evidence": dict(self.scenario_evidence),
         }
 
 
@@ -147,6 +165,13 @@ class DynamicAuditResult:
     csp_violations: list[str] = field(default_factory=list)
     page_errors: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    timeline: list[dict[str, object]] = field(default_factory=list)
+    trace_path: str | None = None
+    trace_public: bool = False
+    trace_scope: str = "local_private"
+    scenario: str = "overlay"
+    scenario_evidence: dict[str, object] = field(default_factory=dict)
 
     @property
     def framing_blocked(self) -> bool | None:
@@ -197,6 +222,13 @@ class DynamicAuditResult:
             "csp_violations": list(self.csp_violations),
             "page_errors": list(self.page_errors),
             "errors": list(self.errors),
+            "warnings": list(self.warnings),
+            "timeline": list(self.timeline),
+            "trace_path": self.trace_path,
+            "trace_public": self.trace_public,
+            "trace_scope": self.trace_scope,
+            "scenario": self.scenario,
+            "scenario_evidence": dict(self.scenario_evidence),
             "summary": self.summary(),
         }
 
