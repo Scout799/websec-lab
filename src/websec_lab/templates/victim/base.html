@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Victim Application{% endblock %} · WebSec Lab</title>
+    <title>{% block title %}账户服务{% endblock %} · WebSec Lab</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/victim.css') }}">
     {% if config['DEFENSE'].frame_busting == 'hide' %}
     <style>html { display: none; }</style>
@@ -27,8 +27,8 @@
   <body>
     <header class="site-header">
       <a class="brand" href="{{ url_for('victim.index') }}">
-        <span class="brand-mark" aria-hidden="true">B</span>
-        <span class="brand-text">银行<small>WebSec 实验环境</small></span>
+        <span class="brand-mark" aria-hidden="true">W</span>
+        <span class="brand-text">账户服务<small>WebSec 实验环境</small></span>
       </a>
       {% if current_user.is_authenticated %}
         <nav aria-label="主导航">

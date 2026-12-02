@@ -3,11 +3,11 @@
 {% block content %}
 <section class="hero">
   <p class="eyebrow">合法嵌入场景（M4）</p>
-  <h1>惠生活服务</h1>
+  <h1>合作方平台</h1>
   <p>
-    我们是恒信银行的授权合作方。用户在惠生活绑定银行账户后，可以在本站直接查看
-    银行提供的账户概览组件——这依赖银行侧配置正确的
-    <code>CSP frame-ancestors</code> 白名单：既允许我们嵌入，又拒绝攻击者嵌入。
+    本站作为合法合作方，嵌入账户服务提供的账户概览组件。
+    目标服务通过 <code>CSP frame-ancestors</code> 配置允许嵌入的来源，
+    用于比较正常合作方和攻击者的访问结果。
   </p>
   <div class="actions">
     <a class="button" href="{{ url_for('wallet') }}">打开我的钱包</a>
@@ -17,7 +17,7 @@
 <section class="cards">
   <div class="card">
     <h2>合法嵌入的判定</h2>
-    <p>打开“我的钱包”时，本站通过 iframe 加载银行组件。若银行当前防御策略的白名单包含本站来源，组件正常显示。</p>
+    <p>打开“我的钱包”时，本站通过 iframe 加载账户组件。若目标服务的白名单包含本站来源，组件正常显示。</p>
   </div>
   <div class="card">
     <h2>攻击者被拒绝</h2>
@@ -25,7 +25,7 @@
   </div>
   <div class="card">
     <h2>多级嵌套的影响</h2>
-    <p>若攻击者把本站钱包页再嵌进自己的页面，银行组件会因祖先链包含未授权来源而被拒绝——frame-ancestors 校验整条祖先链。</p>
+    <p>若攻击者把本站钱包页再嵌进自己的页面，账户组件会因祖先链包含未授权来源而被拒绝——frame-ancestors 校验整条祖先链。</p>
   </div>
 </section>
 {% endblock %}

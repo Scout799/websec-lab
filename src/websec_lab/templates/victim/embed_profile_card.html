@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>账户概览组件 · 恒信银行</title>
+    <title>账户概览组件 · 账户服务</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/victim.css') }}">
     <style>
       body {
@@ -34,7 +34,7 @@
   <body>
     <main class="embed-card" data-embed="profile-card">
       <div class="embed-head">
-        <span class="embed-bank"><span class="mark">恒</span>恒信银行</span>
+        <span class="embed-bank"><span class="mark">W</span>账户服务</span>
         <span class="embed-badge">只读组件</span>
       </div>
       <p class="embed-label">{{ username }} 的账户余额</p>
@@ -47,7 +47,7 @@
       {% else %}
       <div class="embed-latest"><span>最近一笔</span><span>暂无交易</span></div>
       {% endif %}
-      <p class="embed-note">本组件由银行提供给授权合作方嵌入，不包含任何操作按钮。</p>
+      <p class="embed-note">本组件由账户服务提供，供已授权合作方嵌入。</p>
     </main>
   </body>
 </html>

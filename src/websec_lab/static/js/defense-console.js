@@ -49,7 +49,7 @@
   }
   function setBusy() {
     applyButton.disabled = applying;
-    applyButton.textContent = applying ? "正在应用…" : "应用到演示银行";
+    applyButton.textContent = applying ? "正在应用…" : "应用到目标服务";
     verifyButton.disabled = submitting || running() || !browserSelect.value;
     verifyButton.textContent = submitting ? "正在创建验证…" : running() ? "防御对照进行中" : "运行防御对照";
   }
@@ -96,7 +96,7 @@
     const stable = state.snapshot_stable !== false;
     const current = document.getElementById("defense-current");
     current.dataset.profile = available ? state.profile : "";
-    document.getElementById("defense-current-name").textContent = available ? state.profile_label || title(state.profile) : "银行状态未确认";
+    document.getElementById("defense-current-name").textContent = available ? state.profile_label || title(state.profile) : "目标服务状态未确认";
     document.getElementById("defense-current-code").textContent = available ? state.profile : "—";
     const badge = document.getElementById("defense-bank-status");
     badge.textContent = !available ? "读取失败" : !stable ? "配置正在变化" : "已读取实际配置";
@@ -112,7 +112,7 @@
     const observed = state.observed_at ? new Date(state.observed_at) : null;
     document.getElementById("defense-observed").textContent = available
       ? "HTTP " + (state.http_status ?? "—") + (observed && !Number.isNaN(observed.valueOf()) ? " · 更新于 " + observed.toLocaleTimeString() : "") + (!stable ? " · 请刷新确认最新配置" : "")
-      : "未取得银行的实际响应";
+      : "未取得目标服务的实际响应";
     document.getElementById("defense-header-target").textContent = state.final_url || "—";
     const error = document.getElementById("defense-state-error");
     error.hidden = !state.error;
@@ -135,7 +135,7 @@
     try {
       const state = await request("/defense/state");
       if (sequence === readSequence) renderBank(state);
-      if (explicit) notice(state.snapshot_stable === false ? "配置刚发生变化，请再刷新一次。" : "已刷新银行实际配置与响应头。", state.snapshot_stable === false ? "warning" : "info");
+      if (explicit) notice(state.snapshot_stable === false ? "配置刚发生变化，请再刷新一次。" : "已刷新目标服务实际配置与响应头。", state.snapshot_stable === false ? "warning" : "info");
     } catch (error) {
       if (sequence === readSequence) renderBank({...error.payload, ok:false, error:error.message});
       if (explicit) notice(error.message, "error");
@@ -157,7 +157,7 @@
       const state = await jsonPost("/defense/apply", {profile});
       ++readSequence; renderBank(state);
       const applied = state.profile === profile && state.snapshot_stable !== false;
-      notice(applied ? "已应用“" + title(profile) + "”。请刷新攻击演示和合作方钱包，查看实际效果。" : "银行配置已变化，请刷新状态核对当前方案。", applied ? "success" : "warning");
+      notice(applied ? "已应用“" + title(profile) + "”。请刷新攻击演示和合作方钱包，查看实际效果。" : "目标服务配置已变化，请刷新状态核对当前方案。", applied ? "success" : "warning");
     } catch (error) {
       if (error.payload?.headers) renderBank(error.payload);
       notice("应用失败：" + error.message, "error");

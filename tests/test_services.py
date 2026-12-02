@@ -34,7 +34,7 @@ def test_partner_service_pages_and_health() -> None:
         readiness = client.get("/readyz")
 
     assert home.status_code == 200
-    assert "惠生活服务" in home.get_data(as_text=True)
+    assert "合作方平台" in home.get_data(as_text=True)
 
     wallet_body = wallet.get_data(as_text=True)
     assert wallet.status_code == 200

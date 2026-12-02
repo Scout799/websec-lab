@@ -11,7 +11,7 @@
 ] %}
 <main class="shell defense-shell" id="defense-workbench">
   <header class="page-heading defense-page-heading">
-    <div><p class="page-kicker">课堂防御演示</p><h1>防御实验台</h1><p class="purpose">选择策略、查看银行实际响应，再对照攻击结果与正常支付。</p></div>
+    <div><p class="page-kicker">课堂防御演示</p><h1>防御实验台</h1><p class="purpose">选择策略、查看目标服务实际响应，再对照攻击结果与正常支付。</p></div>
     <a class="defense-link-button" href="#defense-verification">查看验证结果 <span aria-hidden="true">↓</span></a>
   </header>
   <div class="defense-notice" id="defense-notice" role="status" aria-live="polite" hidden></div>
@@ -20,7 +20,7 @@
     <button type="button" data-select-profile="none"><b>1</b>无防御</button><span aria-hidden="true">→</span>
     <button type="button" data-select-profile="xfo-deny"><b>2</b>禁止嵌入</button><span aria-hidden="true">→</span>
     <button type="button" data-select-profile="csp-partner-allowlist"><b>3</b>合作方白名单</button>
-    <small>选好方案后，点击“应用到演示银行”。</small>
+    <small>选好方案后，点击“应用到目标服务”。</small>
   </section>
 
   <div class="defense-setup-grid">
@@ -35,16 +35,16 @@
           </label>
           {% endfor %}
         </fieldset>
-        <div class="defense-apply-bar"><div><strong id="defense-selected-name">禁止所有嵌入</strong><small>应用后，当前演示银行使用这一方案。</small></div><button type="submit" id="defense-apply">应用到演示银行</button></div>
+        <div class="defense-apply-bar"><div><strong id="defense-selected-name">禁止所有嵌入</strong><small>应用后，当前目标服务使用这一方案。</small></div><button type="submit" id="defense-apply">应用到目标服务</button></div>
       </form>
     </section>
 
     <aside class="defense-panel defense-live" aria-labelledby="defense-live-title">
-      <div class="defense-panel-heading"><h2 id="defense-live-title">演示银行当前状态</h2><button type="button" class="defense-text-button" id="defense-refresh">刷新</button></div>
-      <div id="defense-current" class="defense-current" data-profile=""><span class="defense-state-badge" id="defense-bank-status">读取中</span><strong id="defense-current-name">正在连接银行</strong><code id="defense-current-code">—</code></div>
-      <h3 class="defense-live-subheading">银行实际响应头</h3>
+      <div class="defense-panel-heading"><h2 id="defense-live-title">目标服务当前状态</h2><button type="button" class="defense-text-button" id="defense-refresh">刷新</button></div>
+      <div id="defense-current" class="defense-current" data-profile=""><span class="defense-state-badge" id="defense-bank-status">读取中</span><strong id="defense-current-name">正在连接目标服务</strong><code id="defense-current-code">—</code></div>
+      <h3 class="defense-live-subheading">目标服务实际响应头</h3>
       <dl id="defense-headers" class="defense-headers"><div><dt>响应头</dt><dd>正在读取…</dd></div></dl>
-      <p class="defense-observation" id="defense-observed">等待银行响应</p>
+      <p class="defense-observation" id="defense-observed">等待目标服务响应</p>
       <p class="defense-live-error" id="defense-state-error" hidden></p>
       <div class="defense-live-context"><span>读取目标</span><code id="defense-header-target">—</code></div>
       <div class="defense-preview"><h3 class="defense-live-subheading">响应头预期</h3><dl id="defense-policy-preview" class="defense-policy-preview"><div><dt>嵌入行为</dt><dd>等待实际响应头</dd></div></dl><p id="defense-preview-basis">按实际响应头推导；浏览器实测见下方防御对照。</p></div>
@@ -53,9 +53,9 @@
 
   <section class="defense-panel defense-observe" aria-labelledby="defense-observe-title">
     <div class="defense-panel-heading"><h2 id="defense-observe-title"><span class="defense-step">02</span>打开页面观察</h2></div>
-    <p>先在银行登录 <code>alice / alice-lab</code>。应用方案后，刷新攻击演示和合作方钱包，观察交易记录与组件显示。</p>
+    <p>先在目标服务登录 <code>alice / alice-lab</code>。应用方案后，刷新攻击演示和合作方钱包，观察交易记录与组件显示。</p>
     <div class="defense-page-links">
-      <a class="defense-link-button" id="defense-bank-link" href="{{ origins.victim|default('http://127.0.0.1:5100') }}/login" target="_blank" rel="noopener">打开银行登录 <span aria-hidden="true">↗</span></a>
+      <a class="defense-link-button" id="defense-bank-link" href="{{ origins.victim|default('http://127.0.0.1:5100') }}/login" target="_blank" rel="noopener">打开目标服务登录 <span aria-hidden="true">↗</span></a>
       <a class="defense-link-button" id="defense-attack-link" href="{{ origins.attacker|default('http://127.0.0.1:5200') }}/demo/classic" target="_blank" rel="noopener">打开攻击演示 <span aria-hidden="true">↗</span></a>
       <a class="defense-link-button" id="defense-partner-link" href="{{ origins.partner|default('http://127.0.0.1:5300') }}/wallet" target="_blank" rel="noopener">打开合作方钱包 <span aria-hidden="true">↗</span></a>
     </div>

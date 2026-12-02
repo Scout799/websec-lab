@@ -50,7 +50,7 @@ DEFENSE_PROFILES = (
         "label": "允许合法合作方",
         "layer": "来源白名单",
         "scenario": "overlay",
-        "description": "CSP 只允许银行自身和合作方，分别验证恶意嵌入与正常支付。",
+        "description": "CSP 只允许目标服务自身和合作方，分别验证恶意嵌入与正常支付。",
     },
     {
         "name": "confirm-reconfirm",
@@ -95,10 +95,10 @@ def _profile_name() -> str:
         allow_redirects=False,
     )
     if response.status_code != 200:
-        raise RuntimeError(f"银行策略接口返回 HTTP {response.status_code}")
+        raise RuntimeError(f"目标服务策略接口返回 HTTP {response.status_code}")
     payload = response.json()
     if not isinstance(payload, dict) or not isinstance(payload.get("profile"), str):
-        raise RuntimeError("银行策略接口没有返回有效配置")
+        raise RuntimeError("目标服务策略接口没有返回有效配置")
     return payload["profile"]
 
 
@@ -108,7 +108,7 @@ def _state() -> dict:
     url = origins["victim"] + "/login"
     response = local_get(url, timeout=4, allow_redirects=False)
     if response.status_code != 200:
-        raise RuntimeError(f"银行页面返回 HTTP {response.status_code}")
+        raise RuntimeError(f"目标服务页面返回 HTTP {response.status_code}")
     values = {}
     raw_headers = getattr(getattr(response, "raw", None), "headers", None)
     for name in _HEADERS:
@@ -262,7 +262,7 @@ def defense_state():
     try:
         state = _state()
     except Exception as exc:
-        return _error(f"暂时无法读取银行状态：{type(exc).__name__}", 503)
+        return _error(f"暂时无法读取目标服务状态：{type(exc).__name__}", 503)
     response = current_app.json.response(state)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -281,9 +281,9 @@ def defense_apply():
         try:
             state = _state()
         except Exception as exc:
-            return _error(f"已发送配置，暂时无法核对银行状态：{type(exc).__name__}", 503)
+            return _error(f"已发送配置，暂时无法核对目标服务状态：{type(exc).__name__}", 503)
     if not state["snapshot_stable"] or state["profile"] != profile:
-        state.update(ok=False, error="银行配置刚刚发生变化，请刷新当前状态后重试。")
+        state.update(ok=False, error="目标服务配置刚刚发生变化，请刷新当前状态后重试。")
         return state, 409
     return {**state, "applied": True}
 
