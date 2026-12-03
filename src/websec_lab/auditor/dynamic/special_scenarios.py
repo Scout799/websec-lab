@@ -81,6 +81,7 @@ def _cursor_snapshot(page):
 
 def _cursor(page, probe_origin, collector):
     from websec_lab.auditor.dynamic.runner import _click_screenshot, _hit_test_target, _record
+    from websec_lab.auditor.scenario_analysis import cursor_native_pointer_verified
 
     source = f"{probe_origin.rstrip('/')}/demo/cursor"
     response = page.goto(source, wait_until="load")
@@ -222,6 +223,50 @@ def _cursor(page, probe_origin, collector):
         "ui_outcome": page.locator("#cursor-log").inner_text(),
     }
     _record(collector, "cursor_control", "关闭位移后的诱饵点击对照", control, control_shot)
+    # Restore the attack setting, then apply a separate same-page correction.
+    # Target-service frame headers do not change an attacker page's CSS cursor.
+    page.locator("#cursor-toggle").click()
+    page.locator("#cursor-defense-toggle").click()
+    native_point = _center(_box(page, "#cursor-decoy"))
+    page.mouse.move(native_point["x"], native_point["y"])
+    collector.active_step = 3
+    try:
+        page.mouse.click(native_point["x"], native_point["y"])
+        page.wait_for_timeout(180)
+    finally:
+        collector.active_step = None
+    corrected_native = _native_for(collector, 3, "#cursor-decoy")
+    corrected_layout = _cursor_snapshot(page)
+    styles = page.evaluate("""() => Object.fromEntries(['stage', 'decoy', 'target'].map(role =>
+          [role, getComputedStyle(document.getElementById('cursor-' + role)).cursor]))""")
+    native_shot = _click_screenshot(collector, "cursor_defense")
+    native_control = {
+        "label": "恢复真实光标（本页交互修正）",
+        "kind": "native_pointer",
+        "expected_selector": "#cursor-decoy",
+        "native_observed": corrected_native,
+        "defense_enabled": corrected_layout.get("native_cursor") is True,
+        "cursor_styles": styles,
+        "fake_cursor_visible": page.locator("#cursor-visual").evaluate(
+            "el => getComputedStyle(el).visibility === 'visible'"
+        ),
+        "decoy_rect": _box(page, "#cursor-decoy"),
+        "coordinates": (corrected_native or {}).get("coordinates"),
+        "planned_coordinates": native_point,
+        "screenshot": native_shot,
+        "ui_outcome": page.locator("#cursor-log").inner_text(),
+        "scope": "本地页面的真实指针恢复对照，不是 XFO/CSP 的保护结果。",
+    }
+    native_control["passed"] = cursor_native_pointer_verified(
+        {"executed": True, "controls": [native_control]}
+    )
+    _record(
+        collector,
+        "cursor_defense",
+        "恢复真实光标后的原生点击对照",
+        native_control,
+        native_shot,
+    )
     evidence = {
         "executed": True,
         "scenario": "cursor",
@@ -246,7 +291,7 @@ def _cursor(page, probe_origin, collector):
             "ui_outcome": attack_log,
             "geometry_matches": geometry_matches,
         },
-        "controls": [control],
+        "controls": [control, native_control],
         "business_scope": "local_dom_demo_no_bank_transaction",
     }
     return ClickjackingResult(

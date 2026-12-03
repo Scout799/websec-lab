@@ -22,6 +22,7 @@ pytestmark = pytest.mark.skipif(not CHANNELS, reason="A local Chromium browser i
     "scenario,profile",
     [
         ("cursor", "none"),
+        ("cursor", "xfo-deny"),
         ("window", "none"),
         ("window", "xfo-deny"),
         ("window", "coop-same-origin"),
@@ -64,6 +65,9 @@ def test_native_special_scenario_preserves_truthful_evidence(scenario, profile, 
                 assert proof["measurements"]["native_observed"]["selector"] == "#cursor-target"
                 assert proof["controls"][0]["passed"] is True
                 assert proof["controls"][0]["native_observed"]["selector"] == "#cursor-decoy"
+                assert proof["controls"][1]["passed"] is True
+                assert proof["controls"][1]["native_observed"]["selector"] == "#cursor-decoy"
+                assert proof["controls"][1]["fake_cursor_visible"] is False
                 assert proof["business_scope"] == "local_dom_demo_no_bank_transaction"
             elif profile != "coop-same-origin":
                 assert result.sensitive_action_triggered is True, proof

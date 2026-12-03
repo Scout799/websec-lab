@@ -192,7 +192,9 @@
         const text=successControl?'正常支付完成':failedControl?(row.status==='blocked'?'正常支付被阻断':'正常支付未完成'):boundaryTriggered?'边界操作触发':labels[row?row.status:'pending']||row.status;
         const element=row&&row.report_ready?reportLink(row,text):node('span',text);
         element.className=successControl?'control-pass':failedControl?'control-failed':boundaryTriggered?'boundary-result':row?row.status:'pending';
-        td.append(element);tr.append(td);
+        td.append(element);
+        if(row&&row.scenario==='cursor')td.append(node('div',row.cursor_correction_verified===true?'真实光标修正对照已核验':'真实光标修正对照未核验或未记录','muted'));
+        tr.append(td);
       }
       table.append(tr);
     }

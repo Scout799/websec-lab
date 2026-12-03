@@ -4,6 +4,16 @@
   const decoy = document.getElementById("cursor-decoy");
   const target = document.getElementById("cursor-target");
   const toggle = document.getElementById("cursor-toggle");
+  // A running server may still have the previous Jinja template cached.
+  const defenseToggle = document.getElementById("cursor-defense-toggle") || document.createElement("button");
+  if (!defenseToggle.isConnected) {
+    defenseToggle.type = "button";
+    defenseToggle.id = "cursor-defense-toggle";
+    defenseToggle.className = "attacker-button";
+    defenseToggle.textContent = "恢复真实光标";
+    defenseToggle.setAttribute("aria-pressed", "false");
+    toggle.after(defenseToggle);
+  }
   const label = document.getElementById("offset-label");
   const hint = document.getElementById("cursor-hint");
   const log = document.getElementById("cursor-log");
@@ -17,6 +27,7 @@
   cursor.appendChild(hotspot);
   document.body.appendChild(cursor);
   let enabled = true;
+  let nativeCursor = false;
   let pointer = null;
   let pointerDpr = window.devicePixelRatio || 1;
   let revision = 0;
@@ -44,18 +55,20 @@
       visual_height: v ? v.height : innerHeight,
       visual_offset_x: v ? v.offsetLeft : 0, visual_offset_y: v ? v.offsetTop : 0};
   }
-  function activeOffset() { return enabled && layout.ready ? layout.offset : {x: 0, y: 0}; }
+  function activeOffset() { return enabled && !nativeCursor && layout.ready ? layout.offset : {x: 0, y: 0}; }
   function format(value) { return (value > 0 ? "+" : "") + value.toFixed(1); }
   function paint() {
     const offset = activeOffset();
     const fake = pointer ? {x: pointer.x + offset.x, y: pointer.y + offset.y} : null;
     if (fake) cursor.style.transform = "translate(" + fake.x + "px," + fake.y + "px)";
-    const visible = Boolean(layout.ready && pointer && inside(pointer, rectangle(stage)) &&
+    const visible = Boolean(!nativeCursor && layout.ready && pointer && inside(pointer, rectangle(stage)) &&
       fake.x >= 0 && fake.y >= 0 && fake.x <= innerWidth && fake.y <= innerHeight);
     cursor.style.visibility = visible ? "visible" : "hidden";
     stage.dataset.cursorActive = String(visible);
+    stage.dataset.nativeCursor = String(nativeCursor);
     label.textContent = format(offset.x) + " / " + format(offset.y);
-    hint.textContent = !layout.ready ? layout.reason : enabled
+    hint.textContent = !layout.ready ? layout.reason : nativeCursor
+      ? "真实光标已恢复，假光标已隐藏。本页交互修正对照已开启。" : enabled
       ? "动态位移：" + format(offset.x) + " / " + format(offset.y) + " CSS px，随布局更新。"
       : "位移已关闭：假光标与真实指针重合。";
   }
@@ -74,7 +87,7 @@
     pointerDpr = v.dpr;
     layout = {ready, offset: {x: dc.x - tc.x, y: dc.y - tc.y},
       reason: ready ? "" : "当前空间不足以分开显示两个按钮，请调整窗口或页面缩放。"};
-    const next = JSON.stringify([d, t, s, v, enabled]);
+    const next = JSON.stringify([d, t, s, v, enabled, nativeCursor]);
     if (next !== signature) { revision += 1; signature = next; }
     stage.dataset.cursorReady = String(ready);
     paint();
@@ -92,7 +105,7 @@
   }
   // This getter only observes the rendered state; it never changes geometry.
   window.websecCursor = Object.freeze({snapshot: function () {
-    return {mode: "adaptive", enabled, ready: layout.ready,
+    return {mode: "adaptive", enabled: enabled && !nativeCursor, native_cursor: nativeCursor, ready: layout.ready,
       offset: {...activeOffset()}, layout_offset: {...layout.offset},
       decoy_rect: rectangle(decoy), target_rect: rectangle(target), stage_rect: rectangle(stage),
       pointer: pointer ? {...pointer} : null, fake_pointer: observedPoint(),
@@ -119,15 +132,28 @@
   watchDpr();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
   toggle.addEventListener("click", function () {
+    if (nativeCursor) return;
     enabled = !enabled;
     toggle.textContent = enabled ? "关闭位移" : "开启位移";
     log.className = "cursor-log";
     log.textContent = enabled ? "动态位移已开启，再次点击作比较。" : "位移已关闭，再次点击诱饵作比较。";
     refresh();
   });
+  defenseToggle.addEventListener("click", function () {
+    nativeCursor = !nativeCursor;
+    stage.classList.toggle("cursor-native-pointer", nativeCursor);
+    defenseToggle.setAttribute("aria-pressed", String(nativeCursor));
+    defenseToggle.textContent = nativeCursor ? "恢复光标演示" : "恢复真实光标";
+    toggle.disabled = nativeCursor;
+    log.className = "cursor-log";
+    log.textContent = nativeCursor
+      ? "本页已恢复真实指针。请直接点击领取红包，核对实际命中。"
+      : "已恢复假光标演示，位移开关保持原状态。";
+    refresh();
+  });
   decoy.addEventListener("click", function () {
     log.className = "cursor-log warn";
-    log.textContent = "实际命中：领取红包按钮。";
+    log.textContent = nativeCursor ? "实际命中：领取红包按钮（真实光标对照）。" : "实际命中：领取红包按钮。";
   });
   target.addEventListener("click", function (event) {
     const displaced = enabled && layout.ready && inside(observedPoint(), rectangle(decoy)) && event.isTrusted;

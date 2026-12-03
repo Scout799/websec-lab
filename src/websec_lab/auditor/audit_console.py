@@ -678,6 +678,8 @@ def audit_evidence(run_id: str, name: str):
         "clickjacking_before.png",
         "clickjacking_after.png",
         "hijack_points.png",
+        "cursor_control.png",
+        "cursor_defense.png",
     }
     if not RUN_ID_PATTERN.fullmatch(run_id) or name not in allowed:
         abort(404)

@@ -13,7 +13,11 @@ from websec_lab.auditor.dynamic.special_scenarios import (
     _cursor_snapshot,
     run_special_scenario,
 )
-from websec_lab.auditor.scenario_analysis import analyze_scenario, cursor_misdirection_verified
+from websec_lab.auditor.scenario_analysis import (
+    analyze_scenario,
+    cursor_misdirection_verified,
+    cursor_native_pointer_verified,
+)
 from websec_lab.config import load_settings
 
 CHANNELS = [
@@ -80,6 +84,13 @@ def test_cursor_audit_uses_responsive_geometry_and_native_coordinates(tmp_path, 
             assert cursor_misdirection_verified(proof) is True, proof
             assert proof["controls"][0]["passed"] is True
             assert proof["controls"][0]["displacement_enabled"] is False
+            assert cursor_native_pointer_verified(proof) is True, proof
+            assert proof["controls"][1]["cursor_styles"] == {
+                "stage": "auto",
+                "decoy": "auto",
+                "target": "auto",
+            }
+            assert proof["controls"][1]["fake_cursor_visible"] is False
             assert result.sensitive_action_triggered is None
             assert result.business_delta is None
             view = analyze_scenario(

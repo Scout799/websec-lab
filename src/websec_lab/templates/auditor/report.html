@@ -452,15 +452,17 @@
           {% if screenshots.get('clickjacking_before') %}
           <figure>
             <img src="{{ screenshots.clickjacking_before }}" alt="攻击前截图">
-            <figcaption>{{ '来源边界对照操作前' if is_boundary else '正常业务操作前' if is_control else '诱导点击前：透明 iframe 覆盖在诱导按钮上' }}</figcaption>
+            <figcaption>{{ '光标错位操作前' if is_interaction else '来源边界对照操作前' if is_boundary else '正常业务操作前' if is_control else '诱导点击前：透明 iframe 覆盖在诱导按钮上' }}</figcaption>
           </figure>
           {% endif %}
           {% if screenshots.get('clickjacking_after') %}
           <figure>
             <img src="{{ screenshots.clickjacking_after }}" alt="攻击后截图">
-            <figcaption>{{ '来源边界对照操作后' if is_boundary else '正常业务操作后' if is_control else '诱导点击后' }}</figcaption>
+            <figcaption>{{ '光标错位操作后的实际命中' if is_interaction else '来源边界对照操作后' if is_boundary else '正常业务操作后' if is_control else '诱导点击后' }}</figcaption>
           </figure>
           {% endif %}
+          {% if screenshots.get('cursor_control') %}<figure><img src="{{ screenshots.cursor_control }}" alt="关闭位移后的原生点击对照"><figcaption>关闭位移后的领取按钮命中对照。</figcaption></figure>{% endif %}
+          {% if screenshots.get('cursor_defense') %}<figure><img src="{{ screenshots.cursor_defense }}" alt="恢复真实光标后的原生点击对照"><figcaption>恢复真实光标、隐藏假光标后，实际点击命中领取按钮。</figcaption></figure>{% endif %}
         </div>
         {% if not screenshots.get('clickjacking_before') and not screenshots.get('framing_probe') %}<p class="muted">嵌入或点击过程截图未保存。</p>{% endif %}
       </section>

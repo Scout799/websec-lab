@@ -1,6 +1,9 @@
 """Tests for the split-screen demo mode (attacker /demo)."""
 
+import json
+import re
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from flask.testing import FlaskClient
@@ -85,6 +88,27 @@ def test_demo_classic_rejects_foreign_origin(attacker_client: FlaskClient) -> No
     response = attacker_client.get("/demo/classic", query_string={"origin": "https://evil.example"})
     assert response.status_code == 400
     assert response.get_json()["error"] == "invalid_demo_params"
+
+
+def test_classic_visits_own_fresh_markers_even_when_an_old_url_is_reused(attacker_client):
+    markers = []
+    for _ in range(2):
+        page = attacker_client.get(
+            "/demo/classic?lab_run=" + "a" * 32, base_url="http://127.0.0.1:5200"
+        )
+        assert page.status_code == 200
+        block = re.search(
+            r'<script type="application/json" id="classic-demo-config">(.*?)</script>',
+            page.get_data(as_text=True),
+            re.S,
+        )
+        config = json.loads(block.group(1))
+        marker = config["run_id"]
+        assert re.fullmatch(r"[a-f0-9]{32}", marker)
+        assert parse_qs(urlsplit(config["target_url"]).query)["lab_run"] == [marker]
+        assert marker != "a" * 32
+        markers.append(marker)
+    assert len(set(markers)) == 2
 
 
 def test_demo_state_rejects_unknown_user(attacker_client: FlaskClient) -> None:
@@ -178,3 +202,20 @@ def test_demo_reset_rejects_foreign_origin(attacker_client: FlaskClient) -> None
         "/demo/api/reset", query_string={"origin": "http://x.example:1"}
     )
     assert response.status_code == 400
+
+
+@pytest.mark.parametrize("upstream_status", [403, 500])
+def test_demo_reset_never_reports_success_when_target_rejects_it(
+    attacker_client, monkeypatch, upstream_status
+):
+    monkeypatch.setattr(
+        demo_module.requests,
+        "post",
+        lambda *args, **kwargs: SimpleNamespace(status_code=upstream_status),
+    )
+    response = attacker_client.post("/demo/api/reset?origin=http://127.0.0.1:5100")
+    assert response.status_code == 502
+    assert response.get_json() == {
+        "error": "victim_reset_failed",
+        "victim_status": upstream_status,
+    }

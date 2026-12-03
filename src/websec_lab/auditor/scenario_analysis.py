@@ -87,6 +87,27 @@ def cursor_misdirection_verified(evidence: Any) -> bool:
     )
 
 
+def cursor_native_pointer_verified(evidence: Any) -> bool:
+    """Verify the local pointer correction from CSS, geometry and native input."""
+    evidence = _dict(evidence)
+    for saved in _list(evidence.get("controls")):
+        control = _dict(saved)
+        if control.get("kind") != "native_pointer":
+            continue
+        event = _dict(control.get("native_observed"))
+        styles = _dict(control.get("cursor_styles"))
+        return bool(
+            evidence.get("executed") is True
+            and control.get("defense_enabled") is True
+            and control.get("fake_cursor_visible") is False
+            and all(styles.get(role) == "auto" for role in ("stage", "decoy", "target"))
+            and _trusted(event)
+            and _selector(event) == "#cursor-decoy"
+            and _inside(event.get("coordinates"), control.get("decoy_rect")) is True
+        )
+    return False
+
+
 def window_isolation_verified(evidence: Any) -> bool:
     evidence = _dict(evidence)
     measurements = _dict(evidence.get("measurements"))
@@ -203,7 +224,7 @@ def analyze_scenario(report: Any) -> dict[str, Any]:
         "checks": [],
         "metrics": [],
         "steps": [],
-        "controls": _list(evidence.get("controls")),
+        "controls": [_dict(item) for item in _list(evidence.get("controls"))],
         "interaction_verified": False,
         "conclusion": "场景没有保存完成验证的记录。",
         "observations": evidence,
@@ -284,6 +305,36 @@ def analyze_scenario(report: Any) -> dict[str, Any]:
         event = _dict(measurements.get("native_observed"))
         verified = cursor_misdirection_verified(evidence)
         result["interaction_verified"] = verified
+        native_control = next(
+            (
+                _dict(item)
+                for item in _list(evidence.get("controls"))
+                if _dict(item).get("kind") == "native_pointer"
+            ),
+            None,
+        )
+        corrected = cursor_native_pointer_verified(evidence)
+        conditions = _dict(data.get("run_conditions"))
+        result["cursor_defense"] = {
+            "profile_before": conditions.get("defense_before"),
+            "profile_after": conditions.get("defense_after"),
+            "header_applicable": False,
+            "explanation": (
+                "XFO / CSP frame-ancestors 控制页面嵌入；"
+                "本场景在同页用 CSS 制造光标错位，嵌入策略不适用。"
+            ),
+            "correction_name": "恢复真实光标（本页交互修正对照）",
+            "correction_recorded": native_control is not None,
+            "correction_verified": corrected if native_control is not None else None,
+            "scope": (
+                "修正对照恢复本页系统光标并隐藏假光标，验证实际命中；"
+                "不代表浏览器能替用户修正任意恶意网站。"
+            ),
+            "actual_selector": _selector(_dict(native_control).get("native_observed")),
+        }
+        for control in result["controls"]:
+            if control.get("kind") == "native_pointer":
+                control["passed"] = corrected
         checks.extend(
             [
                 _check(

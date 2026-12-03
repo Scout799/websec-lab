@@ -4,6 +4,22 @@
   <p class="scenario-mechanism">{{ scenario_analysis.mechanism }}</p>
   <dl class="scenario-meta"><div><dt>执行状态</dt><dd>{{ '已记录执行' if scenario_analysis.executed else '未确认完成' }}</dd></div><div><dt>实际输入</dt><dd>{{ scenario_analysis.input_label }}</dd></div>{% if scenario_analysis.source_url %}<div class="scenario-source"><dt>运行页面</dt><dd><code>{{ scenario_analysis.source_url }}</code></dd></div>{% endif %}</dl>
   <p class="scenario-conclusion">{{ scenario_analysis.conclusion }}</p>
+  {% if scenario_analysis.get('cursor_defense') %}
+  {% set pointer_defense = scenario_analysis.cursor_defense %}
+  <div class="cursor-defense-summary" id="cursor-defense-evidence">
+    <h3 class="scenario-subheading">光标场景：策略适用性与修正对照</h3>
+    <p>{{ pointer_defense.explanation }}</p>
+    <div class="table-scroll"><table class="scenario-measurements">
+      <tr><th>检查项</th><th>本次记录</th></tr>
+      <tr><td>目标服务防御（环境记录）</td><td>开始：<code>{{ pointer_defense.profile_before or '未记录' }}</code> · 结束：<code>{{ pointer_defense.profile_after or '未记录' }}</code></td></tr>
+      <tr><td>XFO / CSP 嵌入限制</td><td>不适用于本页的 CSS 光标错位；开启后仍可观察到原来的错位。</td></tr>
+      <tr><td>{{ pointer_defense.correction_name }}</td><td>{% if pointer_defense.correction_verified is sameas true %}已核验：系统光标恢复、假光标隐藏，可信点击实际命中领取按钮。{% elif pointer_defense.correction_recorded %}已采集修正对照，证据尚未满足验证条件。{% else %}该报告没有保存真实光标修正对照，请重新运行光标审计。{% endif %}</td></tr>
+      <tr><td>修正后的实际目标</td><td><code>{{ pointer_defense.actual_selector or '未记录' }}</code></td></tr>
+    </table></div>
+    <p class="muted">{{ pointer_defense.scope }}</p>
+    {% if screenshots is defined and screenshots.get('cursor_defense') %}<figure><img src="{{ screenshots.cursor_defense }}" alt="恢复真实光标后的实际浏览器画面"><figcaption>真实光标修正对照：原生点击命中领取按钮。</figcaption></figure>{% endif %}
+  </div>
+  {% endif %}
   {% if scenario_analysis.checks %}<div class="scenario-checks">
   {% for check in scenario_analysis.checks %}<article class="scenario-check scenario-check-{{ check.status }}"><div><strong>{{ check.label }}</strong><span>{{ check.status_label }}</span></div><p>{{ check.detail }}</p></article>{% endfor %}
   </div>{% endif %}

@@ -381,6 +381,8 @@ def run_combined_audit(
             "clickjacking_before.png",
             "clickjacking_after.png",
             "hijack_points.png",
+            "cursor_control.png",
+            "cursor_defense.png",
             "console_log.json",
             "result.json",
         ):
@@ -508,6 +510,30 @@ def write_markdown_report(report: CombinedReport, path: Path) -> Path:
         lines.append(f"- {check['label']}：{check['status_label']}。{check['detail']}")
     for measurement in scenario_view["metrics"]:
         lines.append(f"- {measurement['label']}：{measurement['value']}")
+    if scenario_view.get("cursor_defense"):
+        pointer = scenario_view["cursor_defense"]
+        correction = (
+            "已核验：恢复系统光标、隐藏假光标后，原生点击命中领取按钮"
+            if pointer["correction_verified"] is True
+            else (
+                "已保存观察，尚未满足核验条件"
+                if pointer["correction_recorded"]
+                else "旧报告未记录此项，需重新运行光标审计"
+            )
+        )
+        lines.extend(
+            [
+                "",
+                "### 光标策略适用性与修正对照",
+                "",
+                f"- 目标服务防御（环境记录）：{pointer['profile_before'] or '未记录'}"
+                f" → {pointer['profile_after'] or '未记录'}",
+                f"- 策略适用性：{pointer['explanation']}",
+                f"- 真实光标修正：{correction}",
+                f"- 解释范围：{pointer['scope']}",
+                "",
+            ]
+        )
     if scenario_view["steps"]:
         lines.extend(
             ["", "| 步骤 | 实际目标 | 输入 | 可信原生事件 | 命中一致 |", "|---|---|---|---|---|"]
@@ -745,6 +771,8 @@ def _render_html(report: CombinedReport) -> str:
         "clickjacking_before": _image_data_uri(report.evidence.get("clickjacking_before.png", "")),
         "clickjacking_after": _image_data_uri(report.evidence.get("clickjacking_after.png", "")),
         "hijack_points": _image_data_uri(report.evidence.get("hijack_points.png", "")),
+        "cursor_control": _image_data_uri(report.evidence.get("cursor_control.png", "")),
+        "cursor_defense": _image_data_uri(report.evidence.get("cursor_defense.png", "")),
     }
     console_tail: list[dict] = []
     console_path = Path(report.evidence.get("console_log.json", ""))

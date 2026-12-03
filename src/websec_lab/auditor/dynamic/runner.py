@@ -841,6 +841,7 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
 
     if config.scenario == "tap" and config.viewport_profile != "mobile":
         config = replace(config, viewport_profile="mobile")
+    defense_context = config.state_check
     if config.scenario == "cursor":
         config = replace(config, login=None, state_check=None)
     run_id = uuid.uuid4().hex[:12]
@@ -870,9 +871,9 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
     )
 
     # Defense context snapshot at start (round-1 §4); compared again at the end.
-    if config.state_check is not None:
+    if defense_context is not None:
         result.defense_before = _victim_defense(
-            config.state_check.victim_origin, config.state_check.token
+            defense_context.victim_origin, defense_context.token
         )
 
     harness_origin = ""
@@ -1141,9 +1142,9 @@ def _run_dynamic_audit_locked(config: DynamicAuditConfig) -> DynamicAuditResult:
                     result.evidence_files.append("trace.zip")
             except Exception as exc:
                 result.warnings.append("本机调试 Trace 未保存：" + type(exc).__name__)
-        if config.state_check is not None:
+        if defense_context is not None:
             result.defense_after = _victim_defense(
-                config.state_check.victim_origin, config.state_check.token
+                defense_context.victim_origin, defense_context.token
             )
             if result.defense_before is not None and result.defense_after is not None:
                 result.defense_changed_during_run = result.defense_before != result.defense_after

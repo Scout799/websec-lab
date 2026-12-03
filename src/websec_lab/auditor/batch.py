@@ -684,6 +684,15 @@ def execute_case(
             elif row["assessment_scope"] == "interaction":
                 triggered = None
                 row["interaction_hijacked"] = _cursor_interaction_observation(scene)
+                from websec_lab.auditor.scenario_analysis import cursor_native_pointer_verified
+
+                recorded = any(
+                    isinstance(item, dict) and item.get("kind") == "native_pointer"
+                    for item in scene.get("controls") or []
+                )
+                row["cursor_correction_verified"] = (
+                    cursor_native_pointer_verified(scene) if recorded else None
+                )
                 valid = not row["errors"] and isinstance(row["interaction_hijacked"], bool)
             else:
                 valid = _valid_verification(dynamic, classification_framing, row["diagnosis"] or {})
@@ -1001,6 +1010,7 @@ def export_csv(record: dict) -> str:
         "session_status",
         "business_triggered",
         "interaction_hijacked",
+        "cursor_correction_verified",
         "window_opener_isolated",
         "duration_s",
     )

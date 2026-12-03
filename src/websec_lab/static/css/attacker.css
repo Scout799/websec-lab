@@ -416,6 +416,8 @@ code.inline { background: #232b37; padding: 1px 6px; border-radius: 4px; font-si
 .cursor-stage[data-cursor-mode="adaptive"][data-cursor-active="true"],
 .cursor-stage[data-cursor-mode="adaptive"][data-cursor-active="true"] button { cursor: none; }
 .fake-cursor[data-cursor-mode="adaptive"] { margin: 0; background-position: -1px -1px; visibility: hidden; }
+#cursor-stage.cursor-native-pointer,
+#cursor-stage.cursor-native-pointer * { cursor: auto !important; }
 #cursor-hotspot { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
 @media (max-width: 640px) {
   .cursor-stage[data-cursor-mode="adaptive"] { grid-template-columns: minmax(0, 1fr); }

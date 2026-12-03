@@ -211,7 +211,7 @@
       wasProbe = scenario === 'probe';
       if(scenario === 'tap')viewport.value = 'mobile';
       if(scenario === 'cursor' || scenario === 'window')viewport.value = 'desktop';
-      const extra = scenario === 'tap' ? '自动使用移动视口和真实触摸输入。' : scenario === 'cursor' ? '核对假光标位置与真实命中；本场景为界面交互演示。' : scenario === 'window' ? '使用攻击场景服务，观察弹窗关闭和目标窗口的点击顺序。' : '';
+      const extra = scenario === 'tap' ? '自动使用移动视口和真实触摸输入。' : scenario === 'cursor' ? 'XFO/CSP 嵌入限制不适用于同页假光标；本场景同时采集关闭位移与恢复真实光标的原生点击对照，不执行账户转账。' : scenario === 'window' ? '使用攻击场景服务，观察弹窗关闭和目标窗口的点击顺序。' : '';
       hint.textContent = (choices[scenario]?.description || '') + extra + '报告中可查看场景专项分析。';
     }
     select.addEventListener('change', describe);describe();

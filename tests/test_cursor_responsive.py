@@ -142,6 +142,28 @@ def native_hit(page, selector):
     assert events[-1]["y"] == pytest.approx(point["y"], abs=1)
 
 
+def test_native_pointer_correction_can_be_enabled_and_return_to_the_original_demo(cursor_page):
+    page = cursor_page
+    page.locator("#cursor-defense-toggle").click()
+    page.locator("#cursor-stage").scroll_into_view_if_needed()
+    point = center(layout(page)["decoy"])
+    page.mouse.move(point["x"], point["y"])
+    observed = snapshot(page)
+    assert observed["native_cursor"] is True
+    assert observed["enabled"] is False
+    assert observed["fake_pointer"] is None
+    assert page.locator("#cursor-toggle").is_disabled()
+    for selector in ("#cursor-stage", "#cursor-decoy", "#cursor-target"):
+        assert page.locator(selector).evaluate("el=>getComputedStyle(el).cursor") == "auto"
+    page.mouse.click(point["x"], point["y"])
+    event = page.evaluate("window.__cursorTestEvents.at(-1)")
+    assert event["id"] == "cursor-decoy" and event["trusted"] is True
+    page.locator("#cursor-defense-toggle").click()
+    assert snapshot(page)["native_cursor"] is False
+    assert snapshot(page)["enabled"] is True
+    native_hit(page, "cursor-target")
+
+
 @pytest.mark.parametrize("width", [1440, 800, 640, 480, 390, 320])
 def test_adaptive_cursor_hits_at_each_supported_viewport(cursor_page, width):
     page = cursor_page

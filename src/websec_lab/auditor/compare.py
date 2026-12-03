@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
+from websec_lab.auditor.scenario_analysis import analyze_scenario
+
 
 def _load_report(path: Path) -> dict[str, Any]:
     return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -110,6 +112,8 @@ def _screenshots(report: dict[str, Any]) -> list[dict[str, str]]:
             "hijack_points.png",
             "clickjacking_before.png",
             "clickjacking_after.png",
+            "cursor_control.png",
+            "cursor_defense.png",
         )
         if evidence.get(name)
     ]
@@ -252,6 +256,39 @@ def compare_reports(before: dict[str, Any], after: dict[str, Any]) -> dict[str, 
         },
     ]
 
+    views = [analyze_scenario(report) for report in (before, after)]
+    if all(view["scenario"] == "cursor" for view in views):
+        retained = {"防御配置", "X-Frame-Options", "CSP frame-ancestors"}
+        rows = [row for row in rows if row["item"] in retained] + [
+            {
+                "item": "嵌入策略适用性",
+                "before": "不适用（同页 CSS 光标交互）",
+                "after": "不适用（同页 CSS 光标交互）",
+            },
+            {
+                "item": "光标错位的原生命中",
+                "before": "已核验错位" if views[0]["interaction_verified"] else "未核验错位",
+                "after": "已核验错位" if views[1]["interaction_verified"] else "未核验错位",
+            },
+            {
+                "item": "恢复真实光标对照",
+                "before": (
+                    "已核验修正"
+                    if views[0]["cursor_defense"]["correction_verified"] is True
+                    else "未核验或未记录"
+                ),
+                "after": (
+                    "已核验修正"
+                    if views[1]["cursor_defense"]["correction_verified"] is True
+                    else "未核验或未记录"
+                ),
+            },
+            {
+                "item": "资金业务验证",
+                "before": "不适用（本演示不执行转账）",
+                "after": "不适用（本演示不执行转账）",
+            },
+        ]
     differences = [row["item"] for row in rows if row["before"] != row["after"]]
     return {
         "before": {

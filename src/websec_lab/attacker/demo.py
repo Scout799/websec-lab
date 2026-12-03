@@ -10,6 +10,7 @@ same origin whitelist the scenarios already use.
 from __future__ import annotations
 
 import os
+import uuid
 from urllib.parse import urlsplit
 
 import requests
@@ -87,6 +88,9 @@ def classic():  # type: ignore[no-untyped-def]
     args = request.args.to_dict()
     if not args.get("origin"):
         args["origin"] = _same_host_victim_origin(allowed_origins)
+    # A manual page visit owns a fresh run, even if an old URL was reused.
+    # The target stores this marker on its real business records.
+    args["lab_run"] = uuid.uuid4().hex
     try:
         params = parse_run_params(OVERLAY, args, allowed_origins)
     except ScenarioParamError as exc:
@@ -157,6 +161,8 @@ def victim_reset():  # type: ignore[no-untyped-def]
         )
     except requests.RequestException as exc:
         return {"error": "victim_unreachable", "detail": str(exc)}, 502
+    if not 200 <= upstream.status_code < 300:
+        return {"error": "victim_reset_failed", "victim_status": upstream.status_code}, 502
     return jsonify({"status": "reset", "victim_status": upstream.status_code})
 
 
