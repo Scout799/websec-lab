@@ -35,7 +35,6 @@
     frame.addEventListener("load", function () {
       if (settled) { return; }
       settled = true;
-      // 跨域无法读取内容；这里只报告导航完成，真正的渲染判定由审计器完成。
       status.textContent = "iframe 导航已完成（是否被策略拒绝见审计结论）";
     });
     setTimeout(function () {

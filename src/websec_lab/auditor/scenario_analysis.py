@@ -520,7 +520,7 @@ def analyze_scenario(report: Any) -> dict[str, Any]:
                 _check(
                     "原生触摸输入",
                     "touch" in pointer_types if pointer_types else None,
-                    "移动视口与触摸事件分别核验。",
+                    "移动窗口与触摸事件分别核验。",
                     "dynamic.clickjacking.steps[].observed_target.pointer_type",
                 )
             )
